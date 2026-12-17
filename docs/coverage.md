@@ -1,4 +1,4 @@
-# Original brief coverage · Web 0.2 and Mac 0.4
+# Original brief coverage · Web 0.2 and desktop 0.5
 
 Use this as a release checklist. Each row maps to sections of the original brief. A passing local test establishes only the behavior it checks.
 
@@ -7,7 +7,7 @@ Use this as a release checklist. Each row maps to sections of the original brief
 | 1–4, 25 · Research and product | [Research notes](research.md), local-first execution and [architecture](design.md) | Measure competing systems under identical conditions. |
 | 5 · Agent architecture | Deterministic compiler, optional model plans, dependency validation, parallel stages, verifiers, bounded retries and source evidence | Hierarchical decomposition, critical path scheduling, adaptive replanning from observations and independent factual cross-checking |
 | 6 · Browser | Approved HTTPS reads, isolated offline Playwright rendering, heading comparison, CDP accessibility tree and PNG capture in tests/test_browser.py | Authenticated sessions, live navigation and interactions, multi-tab restoration, dynamic selector recovery, screenshot differences, transfers and real-time network view |
-| 7 · Computer use | Optional Linux Xvfb editor and [Mac companion](../apps/mac/README.md) with live capture, speech, annotated overlays, reviewed app control and takeover | Windows, permissioned Mac field testing, richer multi-app planning, remote desktops and sandboxed terminal |
+| 7 · Computer use | Optional Linux Xvfb editor and [Mac companion](../apps/mac/README.md) with live capture, speech, annotated overlays, reviewed app control and takeover and [Windows companion](../apps/windows/README.md) with reviewed workflows and UI Automation | Permissioned Mac field testing, richer multi-app planning, remote desktops and sandboxed terminal |
 | 8 · Execution efficiency | Deterministic path, saved graph reuse, asynchronous stages, task timeline, Prometheus metrics and indexed text targeting on unchanged live frames and fingerprint checks for repeated captures | Incremental observations, provider pooling, measured inference caching, adaptive budgets, cost attribution and trace export |
 | 9 · Models | OpenAI-compatible, native Ollama, Anthropic and Gemini planning protocols with five selectable policies | Live provider and model license checks, hardware-aware routing, vision grounding, dedicated Research and Computer Use modes |
 | 10 · Memory | Checkpoints, history, expiring tasks, named graphs, lexical search and optional local Ollama vectors | Preference and application-state memory, user namespaces, retention for backup copies, large-scale vector index |

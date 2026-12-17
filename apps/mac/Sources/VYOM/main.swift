@@ -59,7 +59,7 @@ final class Panel: NSPanel {
                     if visualAdvice {
                         Text("Live screen + speech transcript → local model").font(.caption).foregroundStyle(.red)
                         if !controller.advice.isEmpty {
-                            Text("Suggestion · " + controller.advice).font(.callout).lineLimit(5)
+                            Text("Model estimate · " + controller.advice).font(.callout).lineLimit(5)
                         }
                     }
                     if !observeOnly {

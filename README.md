@@ -1,5 +1,7 @@
 # VYOM
 
+**[Windows x64 companion](apps/windows/README.md)** · [Windows builds](https://github.com/Angrajkarn/VYOM/actions/workflows/windows.yml) · Reviewed multi-window workflows, speech dictation, UI Automation checks and optional local vision guidance.
+
 **[Native Mac companion](apps/mac/README.md)** · [Mac builds](https://github.com/Angrajkarn/VYOM/actions/workflows/mac.yml) · [Web workspace](#start)
 
 On macOS 14 or later, build the independent menu bar app with `apps/mac/build.sh` and launch `open apps/mac/dist/VYOM.app`. It supports typed and on-device voice requests, primary-screen text recognition, annotations, reviewed input and interruption. This is an ad hoc signed development build. See the Mac guide for permission and testing limits.

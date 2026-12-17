@@ -97,3 +97,13 @@ extension CommandsTests {
         }
     }
 }
+
+extension CommandsTests {
+    func testAssessmentRequiresEvidence() {
+        XCTAssertTrue(Assessment.describe(#"{"verdict":"met","evidence":"Saved banner","suggestion":""}"#).hasPrefix("MET · Saved"))
+        for invalid in ["", "click File", #"{"verdict":"met","evidence":"","suggestion":""}"#,
+                        #"{"verdict":"approved","evidence":"yes","suggestion":"click"}"#] {
+            XCTAssertTrue(Assessment.describe(invalid).hasPrefix("Unknown"))
+        }
+    }
+}

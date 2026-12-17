@@ -60,6 +60,34 @@ The planner suggests one command per request. It has no shell or direct input AP
 
 ## Scope and validation
 
-[OpenAI's Skydive guide](https://developers.openai.com/codex/features/skydive) describes a product experience. It does not provide a comparable benchmark, model implementation or source code. VYOM implements an independent subset. It lacks continuous audiovisual model reasoning, arbitrary multi-app task completion, unrestricted mid-speech clicks and typing, and general-purpose application outcome verification.
+[OpenAI's Skydive guide](https://developers.openai.com/codex/features/skydive) describes a product experience. It does not provide a comparable benchmark, model implementation or source code. VYOM supports sampled visual guidance and explicit multi-app workflows. Raw audiovisual streaming, arbitrary goal completion, mid-speech clicks and typing, and verification beyond the supported UI checks remain outside this build.
 
 The Mac CI runner tests command parsing, matching, review requirements, interruption, permission scope and repeated lookup timing. Its app smoke test uses an artificial label image, a real panel and a real overlay. It does not exercise the microphone or inject input into a user's apps. Verify those paths on a permissioned Mac before relying on them. See [paired measurement instructions](../../benchmarks/README.md).
+
+## Reviewed workflows in 0.5
+
+Open the target applications. Enable Accessibility and Screen Recording. Turn off Observe only when ready to control them. Try a disposable workflow using actual application names and exact visible labels on the primary display.
+
+    workflow focus TextEdit | verify Format | focus Finder | verify Go
+    workflow focus Demo | click Reveal | verify Complete
+
+Use explicit steps separated by a space, vertical bar and space. Review the entire sequence and select Run workflow within 30 seconds. One approval covers up to 12 steps. Every click must be followed by a check for a previously absent label in the same app. VYOM checks foreground process, label location and ownership. Unverified results stop the sequence. Status reflects the specified UI checks only. Stop cancels remaining work and cannot reverse actions already sent. Avoid irreversible actions. Typing remains a separate reviewed command.
+
+## Optional visual guidance
+
+Choose a locally installed vision model in Preferences and explicitly enable continuous sharing. After speech begins, VYOM sends a sampled primary-display image and current speech transcript to the configured local Ollama server. It samples again two seconds after each reply. Advice cannot execute commands. Pause, Stop or a typed replacement clears that guidance. This uses speech transcription and periodic images, without raw audio inference. Only enable with trusted local weights and a non-sensitive desktop. The model server may retain inputs.
+
+## Developer ID distribution
+
+On a Mac with an Apple Developer ID Application certificate and private key installed, save notarization credentials to Keychain with the interactive command below. Use your own certificate name and team ID.
+
+    xcrun notarytool store-credentials VYOM
+    export VYOM_NOTARY_PROFILE=VYOM
+    export VYOM_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+    apps/mac/release.sh
+
+The release script checks the identity and profile, runs the development build and tests, signs with hardened runtime and audio input entitlement, submits to Apple, staples and validates the ticket, checks Gatekeeper and prints the final archive checksum. Only distribute dist/VYOM-notarized.zip after a successful run. Never commit certificates, private keys or passwords. Ordinary GitHub builds remain ad hoc signed.
+
+### Interpreting visual assessments
+
+Ask about a visible goal, such as whether a chart has a legend. The model estimates met, unmet or unknown and supplies evidence and a suggestion. Malformed replies or missing evidence display unknown. A model can misread the screen. Its estimate never passes a workflow check, authorizes input or proves an external outcome.
