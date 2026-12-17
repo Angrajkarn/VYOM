@@ -40,7 +40,7 @@ with sync_playwright() as p:
     window.RTCPeerConnection = class {
       addTrack(track) { if (track.kind !== "audio") throw Error(); }
       createDataChannel() {
-        return this.channel = {readyState:"open", send: msg => sent.push(JSON.parse(msg))};
+        return this.channel = {readyState:"open", send: msg => { sent.push(JSON.parse(msg)); document.body.dataset.frame = "sent"; }};
       }
       async createOffer() { return {sdp:"v=0"}; }
       async setLocalDescription(offer) { this.localDescription = offer; }
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     assert page.evaluate("tracks.length === 0")
     page.check("#consent")
     page.click("#start")
-    page.wait_for_function("sent.length > 0", timeout=5000)
+    page.locator("body[data-frame=sent]").wait_for(timeout=5000)
     assert page.evaluate(
         "sent[0].item.content[0].image_url.startsWith('data:image/jpeg')"
     )
