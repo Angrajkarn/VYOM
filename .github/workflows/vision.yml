@@ -16,9 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Start local CPU model server
         run: |
-          curl -fLsS --retry 3 https://github.com/ollama/ollama/releases/download/v0.12.6/ollama-linux-amd64.tgz -o server.tgz
-          echo 'de82adce2ab79235115d511ff22fcb099ac53b67127870f12b80198c033ec0a1  server.tgz' | sha256sum -c -
-          tar xzf server.tgz
+          curl -fLsS --retry 3 https://github.com/ollama/ollama/releases/download/v0.40.23/ollama-linux-amd64.tar.zst -o server.tar.zst
+          echo 'fbf188459b018a528cfac8b6b0c084bf090999a4d68e7508d74cc714b30b5963  server.tar.zst' | sha256sum -c -
+          tar --zstd -xf server.tar.zst
           ./bin/ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:11434/api/version
           ./bin/ollama pull gemma3:4b > "$RUNNER_TEMP/pull.log" 2>&1 || { tail -c 800 "$RUNNER_TEMP/pull.log"; exit 1; }

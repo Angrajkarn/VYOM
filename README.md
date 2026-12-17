@@ -1,3 +1,5 @@
+<img src="apps/web/vyom.png" alt="VYOM logo" width="88" />
+
 # VYOM
 
 [Desktop goals in 0.6](docs/desktop-goals.md) · Plan a visible task, review the proposed workflow and confirm the result with UI or file evidence.

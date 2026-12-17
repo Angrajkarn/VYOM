@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>VYOM.ico</ApplicationIcon>
     <Version>0.6.0</Version>
   </PropertyGroup>
   <ItemGroup>

@@ -26,9 +26,9 @@ final class Panel: NSPanel {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 9) {
-                Text("V").font(.system(size: 17, weight: .black, design: .rounded))
-                    .foregroundStyle(.white).frame(width: 27, height: 27)
-                    .background(violet, in: RoundedRectangle(cornerRadius: 8))
+                Image(nsImage: NSApp.applicationIconImage).resizable()
+                    .frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .accessibilityHidden(true)
                 Text("VYOM").font(.headline)
                 if controller.listening {
                     Label("Screen + mic live", systemImage: "record.circle.fill").foregroundStyle(.red)
@@ -162,7 +162,11 @@ final class Panel: NSPanel {
         let smokeTest = CommandLine.arguments.contains("--smoke-test")
         if !smokeTest { controller.install() }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "VYOM"
+        if let icon = NSApp.applicationIconImage.copy() as? NSImage {
+            icon.size = NSSize(width: 18, height: 18)
+            item.button?.image = icon
+            item.button?.toolTip = "VYOM"
+        } else { item.button?.title = "VYOM" }
         let menu = NSMenu()
         for (name,selector) in [("Show VYOM",#selector(showPanel)),("Stop",#selector(halt)),("Quit VYOM",#selector(quit))] {
             let entry = menu.addItem(withTitle: name,action: selector,keyEquivalent: "")
@@ -172,6 +176,8 @@ final class Panel: NSPanel {
         showPanel()
         if smokeTest {
             Task { @MainActor in
+                guard let iconURL = Bundle.main.url(forResource: "VYOM", withExtension: "icns"),
+                      NSImage(contentsOf: iconURL) != nil, item.button?.image != nil else { fatalError("Missing app icon") }
                 controller.run("annotate VYOM test")
                 await controller.waitForAction()
                 guard panel.isVisible, controller.status == "Annotation shown",

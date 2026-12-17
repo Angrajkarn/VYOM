@@ -12,6 +12,7 @@ with sync_playwright() as p:
     page.wait_for_selector("#palette button", timeout=4000)
     assert page.title() == "VYOM · Workspace"
     assert page.locator("header").inner_text().strip() == "VYOM"
+    assert page.locator("header img").evaluate("img => img.naturalWidth") == 1024
     page.screenshot(path="../workspace.png")
     page.fill("#goal", "deduplicate then sort and count")
     page.fill("#source", "beta\nalpha\nbeta")

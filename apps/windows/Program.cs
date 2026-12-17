@@ -38,9 +38,11 @@ sealed partial class Panel : Form
     public Panel()
     {
         Text = "VYOM";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
         ClientSize = new Size(560, 590);
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), AutoScroll = true };
         layout.Controls.AddRange(new Control[] {
+            new PictureBox { Image = Icon.ToBitmap(), Width = 32, Height = 32, SizeMode = PictureBoxSizeMode.Zoom },
             new Label { Text = "VYOM   /   Windows", AutoSize = true, Font = new Font("Segoe UI", 16) },
             command, review, allow, stop, checkFile, plan, status, model, visual, voice, advice });
         Controls.Add(layout);
