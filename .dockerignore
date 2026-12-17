@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!apps/
+!packages/
+!connectors/
+**/__pycache__

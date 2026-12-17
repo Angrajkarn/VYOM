@@ -1,0 +1,12 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.14",
+  "workload": "300 lines, deduplicate then sort and count, sequential SQLite WAL",
+  "tasks": 100,
+  "verified": 100,
+  "p50_ms": 3.986,
+  "p95_ms": 7.953,
+  "tasks_per_second": 204.93,
+  "cpu_seconds": 0.192,
+  "process_maxrss": 32652
+}

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    {"tool": "deduplicate", "needs": []},
+    {"tool": "sort", "needs": [0]},
+    {"tool": "count", "needs": [0]}
+  ]
+}
