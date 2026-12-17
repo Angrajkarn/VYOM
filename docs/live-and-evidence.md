@@ -29,3 +29,9 @@ A confirmed calendar event does not establish attendance. Mailbox labels do not 
 ## Testing a vision model
 
 Install Pillow and start Ollama with local vision weights. Run `python -m benchmarks.vision --model gemma3:4b` from the repository root. The evaluation uses the desktop assessment prompt, deterministic temperature and eight synthetic cases. It scores visible matches, mismatches, unobservable outcomes and two-frame changes. Invalid replies count as misses. The JSON report includes timings and raw replies. The [vision workflow](https://github.com/Angrajkarn/VYOM/actions/workflows/vision.yml) runs when the evaluation changes and supports manual runs. It uses no desktop, microphone or API credentials. These cases do not estimate accuracy on arbitrary apps or assess the Realtime service.
+
+### Measured limitations
+
+[Vision evaluation 50028722838](https://github.com/Angrajkarn/VYOM/actions/runs/50028722838) used Ollama 0.40.23 and Gemma 3 4B (68ceab7e468a) on a GitHub-hosted CPU. Three of eight verdicts matched. Six single-image replies took 54.94–60.41 seconds. The model missed a visible Pending match, incorrectly treated a Draft screen as proof of non-delivery and incorrectly inferred a remote backup from Ready. Both two-image requests exceeded 100 seconds. Timeouts count as incorrect. This small synthetic test cannot establish production reliability.
+
+The desktop apps now wait up to 150 seconds for vision replies, show response time and use just the newest image after a reply takes ten seconds or longer. This reduces work for slow models. It does not make their responses real time or improve their measured accuracy. A visual match remains unverified. Check the actual record or output before relying on any model interpretation.

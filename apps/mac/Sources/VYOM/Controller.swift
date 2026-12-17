@@ -188,6 +188,7 @@ struct Proposal {
             do {
                 try await Task.sleep(nanoseconds: 400_000_000)
                 var previous: String?
+                var compareFrames = true
                 while !Task.isCancelled {
                     let frame = try await screen.frame()
                     try Task.checkCancellation()
@@ -196,11 +197,14 @@ struct Proposal {
                         try await Task.sleep(nanoseconds: 600_000_000)
                         continue
                     }
-                    let images = previous.map { [$0, image] } ?? [image]
+                    let images = compareFrames ? (previous.map { [$0, image] } ?? [image]) : [image]
+                    let capturedAt = ProcessInfo.processInfo.systemUptime
                     let result = try await Planner.observe(images: images, goal: goal, model: model)
                     previous = image
                     try Task.checkCancellation()
-                    advice = result
+                    let age = ProcessInfo.processInfo.systemUptime - capturedAt
+                    compareFrames = age < 10
+                    advice = "Snapshot · \(Int(age))s response time · " + result
                     try await Task.sleep(nanoseconds: 600_000_000)
                 }
             } catch {

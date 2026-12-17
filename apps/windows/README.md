@@ -31,4 +31,4 @@ The packaged --test mode launches two temporary test windows and exercises the w
 
 ### Interpreting visual assessments
 
-Ask about a visible goal, such as whether a chart has a legend. The model estimates met, unmet or unknown and supplies evidence and a suggestion. Malformed replies or missing evidence display unknown. A model can misread the screen. Its estimate never passes a workflow check, authorizes input or proves an external outcome.
+Ask about a visible goal, such as whether a chart has a legend. The model offers an unverified visual match, possible mismatch or unknown and supplies evidence and a suggestion. Malformed replies or missing evidence display unknown. A model can misread the screen. Its estimate never passes a workflow check, authorizes input or proves an external outcome.

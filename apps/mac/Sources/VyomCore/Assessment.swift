@@ -13,6 +13,12 @@ public struct Assessment: Codable {
               !value.evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return "Unknown · no usable visual evidence"
         }
-        return "\(value.verdict.rawValue.uppercased()) · \(value.evidence.prefix(240))\n\(value.suggestion.prefix(200))"
+        let heading: String
+        switch value.verdict {
+        case .met: heading = "Unverified visual match"
+        case .unmet: heading = "Possible mismatch"
+        case .unknown: heading = "Unknown"
+        }
+        return "\(heading) · \(value.evidence.prefix(240))\n\(value.suggestion.prefix(200))"
     }
 }
