@@ -1,5 +1,7 @@
 # VYOM for Windows x64
 
+See [Desktop goals](../../docs/desktop-goals.md) for natural-language planning, recovery and optional file checks.
+
 Download the VYOM-Windows-x64 artifact from [Windows builds](https://github.com/Angrajkarn/VYOM/actions/workflows/windows.yml). Extract the ZIP. VYOM.exe is a self-contained, unsigned development binary for Windows 10 or 11 x64. Use a source build if blocked. Do not disable system protections. Run as a standard user.
 
 To build from the repository root in PowerShell with the .NET 8 SDK installed, run
@@ -23,7 +25,7 @@ Each sequence starts with focus. Use up to 12 steps separated by a space, vertic
 
 Install a Windows speech recognizer for the selected language and grant microphone permission. Start dictation clears the command box and places each recognized utterance there. Review ends dictation. Use Stop to finish listening. No spoken text automatically authorizes a workflow.
 
-For optional guidance, run a trusted Ollama server with a locally installed image-capable model on 127.0.0.1 port 11434. Enter its model name and opt in before dictation. While the command box has text, VYOM sends that text and primary-screen images including its own panel to Ollama. Each reply appears as advice. The next sample follows two seconds after the previous reply. Avoid private screens and cloud-backed models. Stop ends sampling. The server may retain submitted data.
+For optional guidance, run a trusted Ollama server with a locally installed image-capable model on 127.0.0.1 port 11434. Enter its model name and opt in before dictation. While the command box has text, VYOM sends that text and primary-screen images including its own panel to Ollama. Each reply appears as advice. It skips unchanged images and compares consecutive changed frames. Avoid private screens and cloud-backed models. Stop ends sampling. The server may retain submitted data.
 
 The packaged --test mode launches two temporary test windows and exercises the workflow engine. Run only on an isolated desktop because it moves focus. The Windows app uses UI Automation and does not include the Mac drawing overlays or imprecise pointer control.
 

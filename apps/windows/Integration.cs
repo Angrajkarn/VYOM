@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Text.Json;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -33,12 +34,25 @@ static class Integration
         try
         {
             if (!fixture.WaitForInputIdle(15000)) return 4;
-            var steps = Step.Parse($"focus VYOM Test A {owner} | click Reveal | verify Verified | focus VYOM Test B {owner} | set Draft = Example");
+            var target = $"focus VYOM Test A {owner}";
+            var steps = Step.Parse($"focus VYOM Test B {owner} | set Draft = Example");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
             var token = timeout.Token;
             System.Threading.Tasks.Task.Run(async () => {
-                var actions = Desktop.Bind(steps);
+                // Inject deterministic model outputs. Window discovery, focus,
+                // action dispatch and verification use the production UIA code.
+                string Json(string workflow) => JsonSerializer.Serialize(new { workflow });
+                var first = Goal.Parse(Json(target + " | verify Missing | verify Verified"), "show result", "test", null);
+                try
+                {
+                    await Desktop.Run(Desktop.Bind(Step.Parse(first.Workflow)), token);
+                    throw new Exception("Missing label incorrectly verified");
+                }
+                catch (UnverifiedException) {}
+                var retry = Goal.Parse(Json(target + " | click Reveal | verify Verified"), first.Request, first.Model, first);
+                var actions = Desktop.Bind(Step.Parse(retry.Workflow));
                 await Desktop.Run(actions, token);
+                await Desktop.Run(Desktop.Bind(steps), token);
                 try { await Desktop.Run(actions, token); }
                 catch (InvalidOperationException e) when (e.Message == "Expected result already visible") { return; }
                 throw new Exception("Existing result incorrectly accepted");

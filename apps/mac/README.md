@@ -1,5 +1,7 @@
 # VYOM for Mac
 
+See [Desktop goals](../../docs/desktop-goals.md) for natural-language planning, recovery and optional file checks.
+
 A native menu bar companion for macOS 14 or later. It runs independently of the web workspace. This development build is ad hoc signed and has no Developer ID notarization. Use a source build if macOS blocks a downloaded artifact. Do not disable Gatekeeper.
 
 ## Build and launch
@@ -56,7 +58,7 @@ Manual input interrupts active control. The optional readiness setting allows ne
 
 Enable local Ollama and specify an installed chat model with JSON support. Use only local weights with a trusted local server. Unmatched requests and custom instructions go to http://127.0.0.1:11434/api/chat. An additional setting shares up to 120 visible OCR snippets, including potentially private information. Fast mode limits context to 40 labels and output to 80 tokens. Standard mode allows 200 tokens. Screen text is untrusted. Treat every returned proposal as untrusted too.
 
-The planner suggests one command per request. It has no shell or direct input API. Built-in commands bypass the model. Preferences and custom instructions persist in UserDefaults. Reset memory clears session recall, not saved preferences. VYOM holds a SHA-256 fingerprint and label index until three seconds after the last identical capture. Pause and Stop clear this short-lived entry. VYOM keeps the latest live frame and its recognized labels in memory and clears them when capture ends. No audio or screen recording files are produced.
+The unmatched-command planner suggests one command per request. It has no shell or direct input API. Built-in commands bypass the model. Preferences and custom instructions persist in UserDefaults. Reset memory clears session recall, not saved preferences. VYOM holds a SHA-256 fingerprint and label index until three seconds after the last identical capture. Pause and Stop clear this short-lived entry. VYOM keeps the latest live frame and its recognized labels in memory and clears them when capture ends. No audio or screen recording files are produced.
 
 ## Scope and validation
 
@@ -64,7 +66,7 @@ The planner suggests one command per request. It has no shell or direct input AP
 
 The Mac CI runner tests command parsing, matching, review requirements, interruption, permission scope and repeated lookup timing. Its app smoke test uses an artificial label image, a real panel and a real overlay. It does not exercise the microphone or inject input into a user's apps. Verify those paths on a permissioned Mac before relying on them. See [paired measurement instructions](../../benchmarks/README.md).
 
-## Reviewed workflows in 0.5
+## Reviewed workflows
 
 Open the target applications. Enable Accessibility and Screen Recording. Turn off Observe only when ready to control them. Try a disposable workflow using actual application names and exact visible labels on the primary display.
 
@@ -75,7 +77,7 @@ Use explicit steps separated by a space, vertical bar and space. Review the enti
 
 ## Optional visual guidance
 
-Choose a locally installed vision model in Preferences and explicitly enable continuous sharing. After speech begins, VYOM sends a sampled primary-display image and current speech transcript to the configured local Ollama server. It samples again two seconds after each reply. Advice cannot execute commands. Pause, Stop or a typed replacement clears that guidance. This uses speech transcription and periodic images, without raw audio inference. Only enable with trusted local weights and a non-sensitive desktop. The model server may retain inputs.
+Choose a locally installed vision model in Preferences and explicitly enable continuous sharing. After speech begins, VYOM sends a sampled primary-display image and current speech transcript to the configured local Ollama server. It skips unchanged images and compares consecutive changed frames. Advice cannot execute commands. Pause, Stop or a typed replacement clears that guidance. This uses speech transcription and periodic images, without raw audio inference. Only enable with trusted local weights and a non-sensitive desktop. The model server may retain inputs.
 
 ## Developer ID distribution
 

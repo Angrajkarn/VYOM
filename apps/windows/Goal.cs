@@ -96,6 +96,6 @@ sealed partial class Panel
         plan.Text = $"Goal · {request}\r\n{proposed.Workflow}\r\nFinal check · {proposed.Window} / {proposed.Expected}";
         status.Text = (prior == null ? "Model proposal." : "Previous attempt unverified. Review replacement.") +
             " Check every step and the final label. Approval expires in 30 seconds.";
-        allow.Enabled = true;
+        checkFile.Enabled = allow.Enabled = true;
     }
 }

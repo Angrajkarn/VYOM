@@ -23,6 +23,7 @@ sealed partial class Panel : Form
     readonly Button review = new() { Text = "Review workflow", AutoSize = true };
     readonly Button allow = new() { Text = "Allow once", AutoSize = true, Enabled = false };
     readonly Button stop = new() { Text = "Stop", AutoSize = true };
+    readonly CheckBox checkFile = new() { Text = "Require a saved file change · choose an existing file on approval", AutoSize = true };
     readonly CheckBox visual = new() { Text = "Share screen and text with local Ollama · include window titles for goals", AutoSize = true };
     readonly Label status = new() { Width = 515, Height = 75, Text = "Enter a workflow or dictate. Ctrl+Alt+F12 stops work." };
     readonly Label advice = new() { Width = 515, Height = 125 };
@@ -41,7 +42,7 @@ sealed partial class Panel : Form
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), AutoScroll = true };
         layout.Controls.AddRange(new Control[] {
             new Label { Text = "VYOM   /   Windows", AutoSize = true, Font = new Font("Segoe UI", 16) },
-            command, review, allow, stop, plan, status, model, visual, voice, advice });
+            command, review, allow, stop, checkFile, plan, status, model, visual, voice, advice });
         Controls.Add(layout);
         Shown += (_,_) => {
             hotkey = RegisterHotKey(Handle, 1, 3, (uint)Keys.F12);
@@ -73,7 +74,7 @@ sealed partial class Panel : Form
         allow.Enabled = false;
         plan.Clear();
         voice.Text = "Start dictation";
-        model.Enabled = visual.Enabled = command.Enabled = review.Enabled = voice.Enabled = true;
+        checkFile.Enabled = model.Enabled = visual.Enabled = command.Enabled = review.Enabled = voice.Enabled = true;
         advice.Text = "";
         status.Text = message;
     }
@@ -110,26 +111,42 @@ sealed partial class Panel : Form
     async Task Execute()
     {
         if (pending == null || Environment.TickCount64 >= expiry) { Halt("Review again"); return; }
+        string selected = null;
+        if (checkFile.Checked)
+        {
+            using var picker = new OpenFileDialog { Title = "Select the file that must change", DereferenceLinks = false };
+            if (picker.ShowDialog(this) != DialogResult.OK) return;
+            if (pending == null || Environment.TickCount64 >= expiry) { Halt("Review again"); return; }
+            selected = picker.FileName;
+        }
         var actions = pending;
         pending = null;
         var token = session.Token;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
-        allow.Enabled = review.Enabled = command.Enabled = voice.Enabled = false;
+        checkFile.Enabled = allow.Enabled = review.Enabled = command.Enabled = voice.Enabled = false;
         status.Text = "Running. Ctrl+Alt+F12 stops remaining steps.";
         try
         {
+            var file = selected == null ? null : await Task.Run(() => FileCheck.Begin(selected), timeout.Token);
             try
             {
                 await Task.Run(() => Desktop.Run(actions, timeout.Token), timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                if (file != null)
+                {
+                    status.Text = "Checking for a stable file change…";
+                    await file.Verify(timeout.Token);
+                }
             }
             catch (UnverifiedException e) when (goal?.Attempt == 1 && !timeout.IsCancellationRequested)
             {
                 await Propose(goal.Request, goal.Model, token, goal, e.Message);
                 return;
             }
-            token.ThrowIfCancellationRequested();
-            if (session.Token == token) Halt(goal == null ? "Workflow checks passed" : $"Visible twice · {goal.Window} / {goal.Expected}");
+            timeout.Token.ThrowIfCancellationRequested();
+            var summary = goal == null ? "Workflow checks passed" : $"Visible twice · {goal.Window} / {goal.Expected}";
+            if (session.Token == token) Halt(summary + (file == null ? "" : " · File changed"));
         }
         catch (Exception e) { if (session.Token == token) Halt("Stopped. " + e.Message); }
     }
@@ -255,6 +272,7 @@ static class Program
             if (!Panel.Assessment("click Go").StartsWith("Unknown") ||
                 !Panel.Assessment(JsonSerializer.Serialize(new { verdict = "met", evidence = "Result visible", suggestion = "" })).StartsWith("MET ·")) return 6;
             Goal.Test();
+            FileCheck.Test();
             panel.Close();
             return Integration.Test();
         }

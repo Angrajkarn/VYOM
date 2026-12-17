@@ -74,6 +74,9 @@ final class Panel: NSPanel {
                     ScrollView { Text((controller.goal.map { "Goal · \($0.request)\n" } ?? "") + request).font(.body.monospaced()).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(height: 72).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
+                    if controller.workflow != nil {
+                        Toggle("Require a saved file change · choose on approval", isOn: $controller.checkFile)
+                    }
                     HStack {
                         Button("Discard") { controller.cancelAction() }
                         Spacer()

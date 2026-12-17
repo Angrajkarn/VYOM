@@ -1,5 +1,7 @@
 # VYOM
 
+[Desktop goals in 0.6](docs/desktop-goals.md) · Plan a visible task, review the proposed workflow and confirm the result with UI or file evidence.
+
 **[Windows x64 companion](apps/windows/README.md)** · [Windows builds](https://github.com/Angrajkarn/VYOM/actions/workflows/windows.yml) · Reviewed multi-window workflows, speech dictation, UI Automation checks and optional local vision guidance.
 
 **[Native Mac companion](apps/mac/README.md)** · [Mac builds](https://github.com/Angrajkarn/VYOM/actions/workflows/mac.yml) · [Web workspace](#start)

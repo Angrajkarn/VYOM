@@ -123,3 +123,19 @@ extension CommandsTests {
         }
     }
 }
+
+extension CommandsTests {
+    func testFileCheck() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("before".utf8).write(to: url)
+        let check = try FileCheck(url)
+        try Data("after".utf8).write(to: url, options: .atomic)
+        try await check.verify()
+        let unchanged = try FileCheck(url)
+        do {
+            try await unchanged.verify()
+            XCTFail("Unchanged file accepted")
+        } catch FileCheck.Failure.unchanged {}
+    }
+}

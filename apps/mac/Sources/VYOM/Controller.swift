@@ -15,6 +15,7 @@ struct Proposal {
     @Published var input = ""
     @Published var status = "Try “highlight Settings” or “annotate Hello”"
     @Published var goal: Goal?
+    @Published var checkFile = false
     @Published var workflow: Workflow?
     @Published var pending: Proposal?
     @Published var listening = false
@@ -429,6 +430,21 @@ struct Proposal {
                 stop("Workflow expired")
                 return
             }
+            var file: FileCheck?
+            if checkFile {
+                clearAdvice()
+                let generation = session.generation
+                let picker = NSOpenPanel()
+                picker.title = "Select the file that must change"
+                picker.resolvesAliases = false
+                guard picker.runModal() == .OK, let url = picker.url, session.accepts(generation) else { return }
+                do { file = try FileCheck(url) }
+                catch { status = error.localizedDescription; return }
+                guard ProcessInfo.processInfo.systemUptime - plan.created <= 30 else {
+                    stop("Workflow expired")
+                    return
+                }
+            }
             let approved = goal
             let token = invalidate()
             panel?.resignKey()
@@ -438,7 +454,13 @@ struct Proposal {
                     do {
                         try await plan.run(screen: screen) { status = $0 }
                         guard session.accepts(token) else { return }
+                        if let file {
+                            status = "Checking for a stable file change…"
+                            try await file.verify()
+                            guard session.accepts(token) else { return }
+                        }
                         status = approved.map { "Visible twice · \($0.app) / \($0.expected)" } ?? "Workflow checks passed"
+                        if file != nil { status += " · File changed" }
                     } catch Issue.unverified {
                         guard session.accepts(token), let approved, approved.attempt == 1 else { throw Issue.unverified }
                         moving = false
