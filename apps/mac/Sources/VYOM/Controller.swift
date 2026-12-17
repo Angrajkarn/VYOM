@@ -29,6 +29,7 @@ struct Proposal {
     private var work: Task<Void, Never>?
     private var speechTimer: Task<Void, Never>?
     private var voiceJob: Task<Void, Never>?
+    private var streamReady = false
     private var voiceEpoch = 0
     private var moving = false
     private var localMonitor: Any?
@@ -99,6 +100,7 @@ struct Proposal {
     }
     func pause() {
         invalidate(paused: true)
+        screen.clearRecent()
         status = "Paused. Resume with a new request."
     }
     func stop(_ message: String = "Stopped") {
@@ -120,6 +122,7 @@ struct Proposal {
             do {
                 try await screen.start()
                 guard epoch == voiceEpoch else { return }
+                streamReady = true
                 try await voice.start()
                 if epoch == voiceEpoch { status = "Listening on device · English" }
             } catch {
@@ -157,6 +160,7 @@ struct Proposal {
     }
     func endVoice() {
         disarm(); scrolled = false
+        streamReady = false
         voiceEpoch += 1; listening = false
         voiceJob?.cancel(); speechTimer?.cancel()
         voice.stop(); screen.stop()
@@ -165,17 +169,18 @@ struct Proposal {
     private func heard(_ text: String, final: Bool) {
         guard listening else { return }
         transcript = text
-        if Command.parse(text) == .stop { stop(); return }
-        if Command.parse(text) == .pause { pause() }
+        let parsed = Command.parse(text)
+        if parsed == .stop { stop(); return }
+        if parsed == .pause { pause() }
         if !paused && final && !scrolled { liveScroll(text) }
         if !paused && !final && text != partial {
             partial = text
             if moving { invalidate(); status = "Listening for changes…" }
             liveScroll(text)
             // Clicks and typing remain preview-only during speech.
-            if let command = Command.parse(text) {
+            if let command = parsed {
                 switch command {
-                case .highlight(let label), .click(let label), .point(let label):
+                case .circle(let label), .arrow(let label), .highlight(let label), .click(let label), .point(let label):
                     if label.count >= 3 { run("highlight " + label, preview: true) }
                 default: break
                 }
@@ -203,7 +208,22 @@ struct Proposal {
         let text = input
         guard !text.isEmpty else { return }
         input = ""
-        if listening { endVoice() }
+        if listening && streamReady {
+            // Retire the old utterance before accepting typed steering.
+            // A late recognition result must never override this request.
+            voiceEpoch += 1
+            let epoch = voiceEpoch
+            speechTimer?.cancel()
+            voiceJob?.cancel()
+            voice.stop()
+            partial = ""; transcript = ""; scrolled = false
+            disarm()
+            voiceJob = Task {
+                guard listening, epoch == voiceEpoch else { return }
+                do { try await voice.start() }
+                catch { if epoch == voiceEpoch { stop(error.localizedDescription) } }
+            }
+        }
         run(text)
     }
     func run(_ text: String, preview: Bool = false) {
@@ -241,7 +261,7 @@ struct Proposal {
                 guard let action = parsed, session.accepts(token) else { return }
                 var label: Label?
                 switch action {
-                case .click(let name), .point(let name), .highlight(let name):
+                case .click(let name), .point(let name), .highlight(let name), .circle(let name), .arrow(let name):
                     if labels == nil { labels = try await screen.labels(fast: useFast) }
                     guard session.accepts(token) else { return }
                     label = labels?.resolve(name, exactOnly: action.needsReview)
@@ -249,7 +269,11 @@ struct Proposal {
                         busy = false; status = "No unique match. Try a more specific label."
                         return
                     }
-                    overlay.show(rect: label.bounds)
+                    switch action {
+                    case .circle: overlay.show(rect: label.bounds, style: .circle)
+                    case .arrow: overlay.show(rect: label.bounds, style: .arrow)
+                    default: overlay.show(rect: label.bounds)
+                    }
                 case .line(let a,let b,let c,let d):
                     let p = CGPoint(x: a,y: b), q = CGPoint(x: c,y: d)
                     let rect = CGDisplayBounds(CGMainDisplayID())
@@ -314,7 +338,11 @@ struct Proposal {
                 case .focus:
                     guard session.accepts(token), !proposal.app.isTerminated,
                           proposal.app.activate(options: []) else { throw Issue.changed }
-                    try await Task.sleep(nanoseconds: 250_000_000)
+                    let deadline = ProcessInfo.processInfo.systemUptime + 1
+                    while NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+                        guard ProcessInfo.processInfo.systemUptime < deadline else { throw Issue.changed }
+                        try await Task.sleep(nanoseconds: 10_000_000)
+                    }
                     try check()
                 case .click(let name), .point(let name):
                     try check()
@@ -333,7 +361,7 @@ struct Proposal {
                 case .write(let text):
                     try check()
                     guard let field = proposal.field else { throw Issue.changed }
-                    try await Input.write(text) {
+                    try await Input.write(text, fast: fast) {
                         try check()
                         guard let now = Input.focusField(pid), CFEqual(field, now) else { throw Issue.changed }
                     }

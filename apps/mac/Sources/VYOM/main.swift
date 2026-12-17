@@ -97,7 +97,7 @@ final class Panel: NSPanel {
             Picker("Pointer speed", selection: $speed) {
                 Text("Slow").tag(1); Text("Normal").tag(0); Text("Fast").tag(2)
             }.pickerStyle(.segmented)
-            Toggle("Fast text recognition and shorter model responses", isOn: $fast)
+            Toggle("Faster OCR and typing, shorter model responses", isOn: $fast)
             Divider()
             Toggle("Use local Ollama for unmatched instructions", isOn: $planner)
             if planner {
@@ -180,6 +180,33 @@ final class Panel: NSPanel {
                       let hit = index.resolve("Settings", exactOnly: true),
                       hit.bounds.contains(CGPoint(x: 155, y: 121)) else { fatalError("Target recognition failed") }
                 print("Vision recognized Settings at the expected screen position")
+                let screen = Screen()
+                let changed = Frame(image: image, display: frame.display, size: CGSize(width: 400, height: 120), revision: nil)
+                guard let key = FrameKey(frame, fast: false), key != FrameKey(changed, fast: false),
+                      key != FrameKey(frame, fast: true) else { fatalError("Invalid frame identity") }
+                var samples = [[UInt64](), [UInt64]()]
+                for i in 0..<22 {
+                    for path in [i % 2, 1 - i % 2] {
+                        let start = DispatchTime.now().uptimeNanoseconds
+                        let result = path == 0 ? (try? Screen.recognize(frame, fast: false)) : (try? screen.indexed(frame, fast: false))
+                        guard result?.resolve("Settings", exactOnly: true) == hit else { fatalError("Repeat mismatch") }
+                        if i >= 2 { samples[path].append(DispatchTime.now().uptimeNanoseconds - start) }
+                    }
+                }
+                for path in 0...1 {
+                    let times = samples[path].sorted()
+                    print("Vision path \(path) median \(times[9]) ns, p95 \(times[18]) ns")
+                }
+                fixture.lockFocus()
+                NSColor.white.setFill()
+                NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()
+                fixture.unlockFocus()
+                guard let blank = fixture.cgImage(forProposedRect: nil, context: nil, hints: nil) else { fatalError() }
+                let empty = Frame(image: blank, display: frame.display, size: size, revision: nil)
+                guard let updated = try? screen.indexed(empty, fast: false), updated.labels.isEmpty else {
+                    fatalError("Stale target survived screen change")
+                }
+                print("Changed image invalidated Settings")
                 NSApp.terminate(nil)
             }
         }

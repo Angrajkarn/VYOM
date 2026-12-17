@@ -36,7 +36,7 @@ Start with Observe only enabled in Preferences. Disable it when you want to revi
 
 | Example | Behavior |
 |---|---|
-| highlight Settings | Find an unambiguous visible label. A unique partial match is permitted for highlighting. |
+| highlight Settings, circle Settings, arrow to Settings | Find an unambiguous visible label. A unique partial match is permitted for highlighting. |
 | click Settings / point to Settings | Require an exact, unique recognized label, ignoring case. |
 | type Draft for review | Insert a single line into a supported focused text field. No Enter key is sent. |
 | focus TextEdit / switch to TextEdit | Activate a uniquely named running application. |
@@ -46,7 +46,7 @@ Start with Observe only enabled in Preferences. Disable it when you want to revi
 | pause / resume / stop | Cancel work, accept new instructions or stop the session. Cancelled actions never replay automatically. |
 | again / reset memory | Repeat the last remembered request with fresh checks or clear session recall. Typed text is excluded from repeat memory. |
 
-Start voice with the microphone. Interim speech can highlight targets while you speak. By default scrolling needs review. To preauthorize one scroll, select **Allow one spoken scroll**, point inside the same active app and say “scroll down” or “scroll up”. The permit lasts 15 seconds, applies to partial recognition, and sends at most six lines. An early match can fire before you finish speaking. No preauthorization applies to clicks or typing. End voice using the waveform. Submitting a typed follow-up ends microphone and live video capture before processing the new instruction.
+Start voice with the microphone. Interim speech can highlight targets while you speak. By default scrolling needs review. To preauthorize one scroll, select **Allow one spoken scroll**, point inside the same active app and say “scroll down” or “scroll up”. The permit lasts 15 seconds, applies to partial recognition, and sends at most six lines. An early match can fire before you finish speaking. No preauthorization applies to clicks or typing. End voice using the waveform. A typed follow-up discards the current utterance and restarts dictation while live video stays on. Use the waveform or Stop to end capture.
 
 Manual input interrupts active control. The optional readiness setting allows new requests after 1.5 seconds of inactivity following takeover. It does not retry partially typed text. Set movement speed, focus behavior and recognition speed in Preferences.
 
@@ -54,7 +54,7 @@ Manual input interrupts active control. The optional readiness setting allows ne
 
 Enable local Ollama and specify an installed chat model with JSON support. Use only local weights with a trusted local server. Unmatched requests and custom instructions go to http://127.0.0.1:11434/api/chat. An additional setting shares up to 120 visible OCR snippets, including potentially private information. Fast mode limits context to 40 labels and output to 80 tokens. Standard mode allows 200 tokens. Screen text is untrusted. Treat every returned proposal as untrusted too.
 
-The planner suggests one command per request. It has no shell or direct input API. Built-in commands bypass the model. Preferences and custom instructions persist in UserDefaults. Reset memory clears session recall, not saved preferences. VYOM keeps the latest live frame and its recognized labels in memory and clears them when capture ends. No audio or screen recording files are produced.
+The planner suggests one command per request. It has no shell or direct input API. Built-in commands bypass the model. Preferences and custom instructions persist in UserDefaults. Reset memory clears session recall, not saved preferences. VYOM holds a SHA-256 fingerprint and label index for up to three seconds to recognize identical captures. Pause and Stop clear this short-lived entry. VYOM keeps the latest live frame and its recognized labels in memory and clears them when capture ends. No audio or screen recording files are produced.
 
 ## Scope and validation
 

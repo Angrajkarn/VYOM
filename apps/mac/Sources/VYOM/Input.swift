@@ -46,11 +46,12 @@ import VyomCore
             try send(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
         }
     }
-    static func write(_ text: String, validate: @MainActor () throws -> Void) async throws {
-        for character in text {
+    static func write(_ text: String, fast: Bool, validate: @MainActor () throws -> Void) async throws {
+        guard text.allSatisfy({ String($0).utf16.count <= 20 }) else { throw Issue.changed }
+        for (offset, character) in text.enumerated() {
+            if offset > 0 { try await Task.sleep(nanoseconds: fast ? 2_000_000 : 7_000_000) }
             try validate()
             let units = Array(String(character).utf16)
-            guard units.count <= 20 else { throw Issue.changed }
             for pressed in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: pressed) else { throw Issue.changed }
                 event.flags = []
@@ -59,7 +60,6 @@ import VyomCore
                 }
                 try send(event)
             }
-            try await Task.sleep(nanoseconds: 7_000_000)
         }
     }
     static func scroll(_ amount: Int) throws {
@@ -71,7 +71,9 @@ import VyomCore
     private var window: NSWindow?
     private var clearJob: Task<Void, Never>?
 
+    enum Style { case box, circle, arrow }
     final class Ink: NSView {
+        var style: Style = .box
         var rect: CGRect?
         var line: (CGPoint, CGPoint)?
         var note: String?
@@ -79,7 +81,24 @@ import VyomCore
             let violet = NSColor(calibratedRed: 0.42, green: 0.29, blue: 0.98, alpha: 1)
             violet.setStroke()
             if let box = rect {
-                let path = NSBezierPath(roundedRect: box.insetBy(dx: -6, dy: -4), xRadius: 7, yRadius: 7)
+                if style == .arrow {
+                    let direction: CGFloat = box.midX > bounds.midX ? -1 : 1
+                    let tip = CGPoint(x: direction > 0 ? box.maxX + 5 : box.minX - 5, y: box.midY)
+                    let arrow = NSBezierPath()
+                    arrow.move(to: CGPoint(x: tip.x + direction * 72, y: tip.y))
+                    arrow.line(to: tip)
+                    for dy: CGFloat in [-10, 10] {
+                        arrow.move(to: tip)
+                        arrow.line(to: CGPoint(x: tip.x + direction * 14, y: tip.y + dy))
+                    }
+                    arrow.lineWidth = 5
+                    arrow.lineCapStyle = .round
+                    arrow.stroke()
+                    return
+                }
+                let path = style == .circle
+                    ? NSBezierPath(ovalIn: box.insetBy(dx: -12, dy: -9))
+                    : NSBezierPath(roundedRect: box.insetBy(dx: -6, dy: -4), xRadius: 7, yRadius: 7)
                 path.lineWidth = 3
                 violet.withAlphaComponent(0.14).setFill()
                 path.fill()
@@ -99,7 +118,7 @@ import VyomCore
         }
     }
 
-    func show(rect: CGRect? = nil, line: (CGPoint,CGPoint)? = nil, note: String? = nil) {
+    func show(rect: CGRect? = nil, style: Style = .box, line: (CGPoint,CGPoint)? = nil, note: String? = nil) {
         clear()
         guard let screen = NSScreen.screens.first else { return }
         let w = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -107,6 +126,7 @@ import VyomCore
         w.level = .statusBar; w.hasShadow = false
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         let ink = Ink(frame: CGRect(origin: .zero, size: screen.frame.size))
+        ink.style = style
         let h = screen.frame.height
         if var box = rect { box.origin.y = h - box.maxY; ink.rect = box }
         if let (a,b) = line { ink.line = (CGPoint(x: a.x,y: h-a.y),CGPoint(x: b.x,y: h-b.y)) }

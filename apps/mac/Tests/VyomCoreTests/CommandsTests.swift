@@ -15,6 +15,9 @@ final class CommandsTests: XCTestCase {
     }
 
     func testOverlay() {
+        XCTAssertEqual(Command.parse("circle Settings"), .circle("Settings"))
+        XCTAssertEqual(Command.parse("Arrow to Help"), .arrow("Help"))
+        XCTAssertNil(Command.parse("arrow to "))
         XCTAssertEqual(Command.parse("Draw line from 1 2 to 3 4"), .line(1,2,3,4))
         XCTAssertEqual(Command.parse("highlight Settings"), .highlight("Settings"))
         XCTAssertEqual(Command.parse("scroll down 5"), .scroll(-5))
@@ -67,6 +70,18 @@ extension CommandsTests {
         XCTAssertNil(permit.direction(for: "scroll down", front: 43, now: 3))
         for instruction in ["click Delete", "type X", "focus Finder", "scroll up 20", "don't scroll up"] {
             XCTAssertNil(permit.direction(for: instruction, front: 42, now: 3))
+        }
+    }
+}
+
+extension CommandsTests {
+    func testFastPathMatchesGeneralParser() {
+        for verb in ["click", "Click on", "TYPE", "Highlight", "find", "focus", "annotate", "scroll", "stop", ""] {
+            for value in ["", " ", " X", "X ", "Item 42", "ON File", "on", "x\ny", "\t", "\u{0}", "\u{7f}",
+                          "नमस्ते", "👋🏾", "e\u{301}", String(repeating: "a", count: 1494), String(repeating: "a", count: 1501)] {
+                let input = verb + " " + value
+                XCTAssertEqual(Command.parse(input), Command.parseGeneral(input))
+            }
         }
     }
 }

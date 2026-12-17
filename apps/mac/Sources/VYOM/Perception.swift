@@ -32,6 +32,8 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
     private var epoch = 0
     private var revision: UInt64 = 0
     private var recognized: (fast: Bool, index: LabelIndex)?
+    private var recent: (key: FrameKey, index: LabelIndex, expiry: DispatchTime)?
+    private var cacheGeneration = 0
     var failed: (() -> Void)?
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -88,6 +90,7 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     @MainActor func stop() {
+        clearRecent()
         epoch += 1
         let old = queue.sync { () -> SCStream? in
             defer { stream = nil; buffer = nil; recognized = nil; revision &+= 1 }
@@ -116,10 +119,41 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
         }) { return hit }
         let frame = try await frame(fresh: fresh)
         try Task.checkCancellation()
-        let index = try Self.recognize(frame, fast: fast)
+        let index = try indexed(frame, fast: fast)
         if let version = frame.revision {
             queue.sync {
                 if version == revision { recognized = (fast,index) }
+            }
+        }
+        return index
+    }
+
+    func clearRecent() {
+        queue.sync { cacheGeneration &+= 1; recent = nil }
+    }
+
+    func indexed(_ frame: Frame, fast: Bool) throws -> LabelIndex {
+        let ticket = queue.sync { cacheGeneration }
+        try Task.checkCancellation()
+        guard frame.display == CGMainDisplayID() else { throw Issue.changed }
+        guard let key = FrameKey(frame, fast: fast) else {
+            return try Self.recognize(frame, fast: fast)
+        }
+        if let hit = queue.sync(execute: { () -> LabelIndex? in
+            guard let recent, recent.expiry > .now(), recent.key == key else { return nil }
+            return recent.index
+        }) {
+            try Task.checkCancellation()
+            guard frame.display == CGMainDisplayID() else { throw Issue.changed }
+            return hit
+        }
+        let index = try Self.recognize(frame, fast: fast)
+        queue.sync {
+            guard ticket == cacheGeneration, !Task.isCancelled else { return }
+            let expiry = DispatchTime.now() + .seconds(3)
+            recent = (key, index, expiry)
+            queue.asyncAfter(deadline: expiry) { [weak self] in
+                if self?.recent?.expiry == expiry { self?.recent = nil }
             }
         }
         return index

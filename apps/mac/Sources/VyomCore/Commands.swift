@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 
 public enum Command: Equatable {
+    case circle(String), arrow(String)
     case point(String), click(String), highlight(String), write(String), note(String), focus(String)
     case scroll(Int), line(Int, Int, Int, Int), clear, pause, resume, stop, reset, repeatLast
 
@@ -13,6 +14,31 @@ public enum Command: Equatable {
     }
 
     public static func parse(_ raw: String) -> Command? {
+        // Printable ASCII is already one UTF-16 unit per byte. Leave all
+        // normalization, uncommon syntax and Unicode to the general parser.
+        let bytes = raw.utf8
+        if bytes.count <= 1500, bytes.last != 32,
+           let space = bytes.firstIndex(of: 32), space != bytes.startIndex,
+           bytes.allSatisfy({ (32...126).contains($0) }) {
+            let start = bytes.index(after: space)
+            if bytes[start] != 32 {
+                let verb = String(raw[..<space]).lowercased()
+                let argument = String(raw[start...])
+                switch verb {
+                case "click":
+                    if !argument.lowercased().hasPrefix("on ") { return .click(argument) }
+                case "highlight", "find": return .highlight(argument)
+                case "type": return .write(argument)
+                case "focus": return .focus(argument)
+                case "annotate": return .note(argument)
+                default: break
+                }
+            }
+        }
+        return parseGeneral(raw)
+    }
+
+    public static func parseGeneral(_ raw: String) -> Command? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.utf16.count <= 1500,
               text.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
@@ -40,6 +66,7 @@ public enum Command: Equatable {
             return .line(xy[0], xy[1], xy[2], xy[3])
         }
         let verbs: [(String, (String) -> Command)] = [
+            ("circle ", Command.circle), ("arrow to ", Command.arrow),
             ("point to ", Command.point), ("move to ", Command.point),
             ("click on ", Command.click), ("click ", Command.click),
             ("highlight ", Command.highlight), ("find ", Command.highlight),
