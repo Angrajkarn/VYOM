@@ -56,7 +56,7 @@ Manual input interrupts active control. The optional readiness setting allows ne
 
 Enable local Ollama and specify an installed chat model with JSON support. Use only local weights with a trusted local server. Unmatched requests and custom instructions go to http://127.0.0.1:11434/api/chat. An additional setting shares up to 120 visible OCR snippets, including potentially private information. Fast mode limits context to 40 labels and output to 80 tokens. Standard mode allows 200 tokens. Screen text is untrusted. Treat every returned proposal as untrusted too.
 
-The planner suggests one command per request. It has no shell or direct input API. Built-in commands bypass the model. Preferences and custom instructions persist in UserDefaults. Reset memory clears session recall, not saved preferences. VYOM holds a SHA-256 fingerprint and label index for up to three seconds to recognize identical captures. Pause and Stop clear this short-lived entry. VYOM keeps the latest live frame and its recognized labels in memory and clears them when capture ends. No audio or screen recording files are produced.
+The planner suggests one command per request. It has no shell or direct input API. Built-in commands bypass the model. Preferences and custom instructions persist in UserDefaults. Reset memory clears session recall, not saved preferences. VYOM holds a SHA-256 fingerprint and label index until three seconds after the last identical capture. Pause and Stop clear this short-lived entry. VYOM keeps the latest live frame and its recognized labels in memory and clears them when capture ends. No audio or screen recording files are produced.
 
 ## Scope and validation
 

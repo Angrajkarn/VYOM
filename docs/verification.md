@@ -2,6 +2,8 @@
 
 ## Mac companion
 
+[Mac 0.4 development run 50019044381](https://github.com/Angrajkarn/VYOM/actions/runs/50019044381) passed seven Swift tests and the app checks. Median parse and target lookup took 2959 ns for linear, 1625 ns for indexed and 209 ns for fast indexed. The synthetic command-to-overlay test took 617.65 ms median with full OCR and 5.25 ms with reuse. Its p95 remained high at 680.61 ms with reuse. This run used a fixed three-second expiration. Subsequent builds renew the deadline only on verified matching images and check that an idle index is released. See [benchmark definitions](../benchmarks/README.md) and the corresponding build log for each revision.
+
 [macOS runner 50014757626](https://github.com/Angrajkarn/VYOM/actions/runs/50014757626) launched the ad hoc signed application, checked its panel, screen overlay and Stop behavior, and located a rendered Settings label with Apple Vision. It timed 10,000 verified commands per method on an unchanged 100-label screen. Linear lookup measured 2833 ns median and 3791 ns p95. Indexed lookup measured 1500 ns median and 2042 ns p95. Both measurements include parsing and exclude recognition, index construction, inference, app interaction and user confirmation. No Skydive trials were available. See the [paired protocol](../benchmarks/README.md).
 
 Live microphone use, physical user takeover, device-specific Accessibility permissions, delivery into real apps and local model inference require additional testing.

@@ -6,7 +6,7 @@ Run `python -m benchmarks.local` from the root for the deterministic text worklo
 
 ## Mac image and annotation tests
 
-Run apps/mac/build.sh on a Mac. The signed app runs a synthetic test using an 800 by 240 point image with a Settings label. The following timings use alternating path order, lower median and nearest-rank p95. Path 0 runs accurate Vision OCR on every request. Path 1 normalizes pixels to sRGB, checks a SHA-256 fingerprint and reuses the label index on identical supported images within three seconds.
+Run apps/mac/build.sh on a Mac. The signed app runs a synthetic test using an 800 by 240 point image with a Settings label. The following timings use alternating path order, lower median and nearest-rank p95. Path 0 runs accurate Vision OCR on every request. Path 1 normalizes pixels to sRGB, checks a SHA-256 fingerprint and reuses the label index on identical supported images with a three-second idle timeout.
 
 * Vision measures image processing through verified exact match, with two warmups and 20 samples per path. A blank image then checks that removing text invalidates the target.
 * Annotation measures typed submission through synchronous AppKit window display, including verification of the target position and drawing style. It cycles through highlight, circle and arrow, with three warmups and 30 samples per path. Both use the current parser. The test checks cancellation after timing.

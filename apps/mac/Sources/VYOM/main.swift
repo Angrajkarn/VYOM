@@ -211,6 +211,10 @@ final class Panel: NSPanel {
                     fatalError("Stale target survived screen change")
                 }
                 print("Changed image invalidated Settings")
+                guard screen.retainsRecentIndex else { fatalError("No index stored") }
+                try? await Task.sleep(nanoseconds: 3_500_000_000)
+                guard !screen.retainsRecentIndex else { fatalError("Index retained after idle timeout") }
+                print("Idle index released")
                 NSApp.terminate(nil)
             }
         }

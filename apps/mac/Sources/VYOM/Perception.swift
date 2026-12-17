@@ -128,8 +128,20 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
         return index
     }
 
+    var retainsRecentIndex: Bool { queue.sync { recent != nil } }
+
     func clearRecent() {
         queue.sync { cacheGeneration &+= 1; recent = nil }
+    }
+
+    // Called only on the capture queue. A verified repeat renews the
+    // idle deadline without allocating a new timer on every frame.
+    private func scheduleExpiry(_ deadline: DispatchTime, ticket: Int) {
+        queue.asyncAfter(deadline: deadline) { [weak self] in
+            guard let self, self.cacheGeneration == ticket, let entry = self.recent else { return }
+            if entry.expiry <= .now() { self.recent = nil }
+            else { self.scheduleExpiry(entry.expiry, ticket: ticket) }
+        }
     }
 
     func indexed(_ frame: Frame, fast: Bool) throws -> LabelIndex {
@@ -140,8 +152,10 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
             return try Self.recognize(frame, fast: fast)
         }
         if let hit = queue.sync(execute: { () -> LabelIndex? in
-            guard let recent, recent.expiry > .now(), recent.key == key else { return nil }
-            return recent.index
+            guard ticket == cacheGeneration, !Task.isCancelled,
+                  let entry = recent, entry.expiry > .now(), entry.key == key else { return nil }
+            recent = (key, entry.index, DispatchTime.now() + .seconds(3))
+            return entry.index
         }) {
             try Task.checkCancellation()
             guard frame.display == CGMainDisplayID() else { throw Issue.changed }
@@ -151,10 +165,8 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
         queue.sync {
             guard ticket == cacheGeneration, !Task.isCancelled else { return }
             let expiry = DispatchTime.now() + .seconds(3)
+            if recent == nil { scheduleExpiry(expiry, ticket: ticket) }
             recent = (key, index, expiry)
-            queue.asyncAfter(deadline: expiry) { [weak self] in
-                if self?.recent?.expiry == expiry { self?.recent = nil }
-            }
         }
         return index
     }
