@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum Command: Equatable {
@@ -54,6 +55,9 @@ public enum Command: Equatable {
 }
 
 public struct Label: Equatable {
+    public static func == (a: Label, b: Label) -> Bool {
+        a.text == b.text && a.bounds.equalTo(b.bounds)
+    }
     public let text: String
     public let bounds: CGRect
     public init(_ text: String, _ bounds: CGRect) { self.text = text; self.bounds = bounds }

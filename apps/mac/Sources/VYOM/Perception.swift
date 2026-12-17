@@ -1,3 +1,6 @@
+import CoreImage
+import CoreMedia
+import CoreVideo
 import AppKit
 import ScreenCaptureKit
 import Vision

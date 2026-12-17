@@ -1,3 +1,4 @@
+import ApplicationServices
 import AppKit
 import SwiftUI
 
@@ -6,7 +7,7 @@ final class Panel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-struct Workspace: View {
+@MainActor struct Workspace: View {
     @ObservedObject var controller: Controller
     @AppStorage("speed") var speed = 0
     @AppStorage("fast") var fast = false
