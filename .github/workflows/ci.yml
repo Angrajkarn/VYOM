@@ -1,0 +1,30 @@
+name: Verify VYOM
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest==9.2.0 ruff==0.17.7
+      - run: ruff check apps packages tests benchmarks connectors
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          mkdir -p "$RUNNER_TEMP/browser"
+          ln -s "$(python -c 'from playwright.sync_api import sync_playwright; print(sync_playwright().start().chromium.executable_path)')" "$RUNNER_TEMP/browser/chromium"
+          echo "$RUNNER_TEMP/browser" >> "$GITHUB_PATH"
+      - run: VYOM_TEST_UNSANDBOXED=1 python -m pytest -q
+      - run: python -m benchmarks.local
+      - run: docker compose up --build --wait --wait-timeout 90
+      - run: VYOM_TEST_URL=http://127.0.0.1:8080 python tests/ui.py
+      - run: docker compose down
+        if: always()
+      - run: git archive --prefix=VYOM/ -o VYOM.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vyom-source
+          path: VYOM.zip

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VYOM · Workspace</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <nav>
+      <header>
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="#6855ed" />
+          <path
+            d="M5 7h5l6 13 6-13h5L18 26h-4Z"
+            fill="white"
+          /></svg
+        >VYOM
+      </header>
+      <button class="primary wide" id="new">
+        ＋　New task <kbd>Alt N</kbd>
+      </button>
+      <h3>Library</h3>
+      <button id="memory">⌕　Memory</button
+      ><button id="flows">◇　Workflows</button
+      ><button id="schedule">◷　Scheduled</button>
+      <h3>Recent tasks</h3>
+      <input
+        type="search"
+        id="search"
+        placeholder="Filter history"
+        aria-label="Filter history"
+      />
+      <div id="history"></div>
+      <footer>
+        <button id="theme">◐　Switch theme</button
+        ><button id="stop" class="danger">■　Emergency stop</button>
+      </footer>
+    </nav>
+    <main>
+      <div class="bar">
+        <span>Workspace　 /　 <strong id="title">New task</strong></span
+        ><small id="status" role="status">Connecting</small>
+      </div>
+      <div id="notice" role="alert"></div>
+      <section id="editor">
+        <div class="eyebrow">LOCAL WORKSPACE</div>
+        <h1>What should we run?</h1>
+        <form id="composer">
+          <label for="goal">Objective</label
+          ><input
+            required
+            maxlength="500"
+            id="goal"
+            placeholder="Deduplicate then sort and count"
+            autocomplete="off"
+          />
+          <label for="source">Source text</label
+          ><textarea
+            id="source"
+            maxlength="100000"
+            placeholder="Paste notes, a list, Markdown or HTML here…"
+          ></textarea>
+          <div class="row">
+            <input
+              type="datetime-local"
+              id="due"
+              aria-label="Schedule start"
+            /><button type="button" id="preview">Plan</button
+            ><button class="primary" id="run">Run task　↗</button>
+          </div>
+        </form>
+        <div class="row">
+          <h2>Workflow</h2>
+          <button id="reset">Clear</button><button id="save">Save</button
+          ><button id="export">Export</button><button id="import">Import</button
+          ><input type="file" hidden accept=".json" id="file" />
+        </div>
+        <div id="graph"></div>
+        <div id="palette"></div>
+        <p>
+          Choose operations to build a plan, or separate stages with “then” in
+          your objective. Multiple operations in one stage run independently.
+        </p>
+      </section>
+      <section id="detail" hidden></section>
+      <section id="library" hidden></section>
+    </main>
+    <aside>
+      <div class="bar">
+        <strong>Activity</strong><small id="events"></small>
+      </div>
+      <div id="evidence"></div>
+    </aside>
+  </body>
+</html>
