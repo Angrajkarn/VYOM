@@ -23,6 +23,14 @@ struct Proposal {
     @Published var settings = false
     weak var panel: NSPanel?
     private let screen = Screen()
+    // Test fixtures may supply labels for visual annotations only. Input
+    // proposals and confirmation always use the real screen.
+    private let annotationSource: (() async throws -> LabelIndex)?
+    init(annotationSource: (() async throws -> LabelIndex)? = nil) {
+        self.annotationSource = annotationSource
+    }
+    func waitForAction() async { await work?.value }
+
     private let voice = Dictation()
     private let overlay = Overlay()
     private var session = Session()
@@ -175,7 +183,7 @@ struct Proposal {
         if !paused && final && !scrolled { liveScroll(text) }
         if !paused && !final && text != partial {
             partial = text
-            if moving { invalidate(); status = "Listening for changes…" }
+            if busy || pending != nil { invalidate(); status = "Listening for changes…" }
             liveScroll(text)
             // Clicks and typing remain preview-only during speech.
             if let command = parsed {
@@ -204,10 +212,7 @@ struct Proposal {
         }
     }
 
-    func submit() {
-        let text = input
-        guard !text.isEmpty else { return }
-        input = ""
+    private func retireUtterance() {
         if listening && streamReady {
             // Retire the old utterance before accepting typed steering.
             // A late recognition result must never override this request.
@@ -224,6 +229,17 @@ struct Proposal {
                 catch { if epoch == voiceEpoch { stop(error.localizedDescription) } }
             }
         }
+    }
+    func cancelAction() {
+        retireUtterance()
+        invalidate(paused: paused)
+        status = "Action cancelled"
+    }
+    func submit() {
+        let text = input
+        guard !text.isEmpty else { return }
+        input = ""
+        retireUtterance()
         run(text)
     }
     func run(_ text: String, preview: Bool = false) {
@@ -262,7 +278,11 @@ struct Proposal {
                 var label: Label?
                 switch action {
                 case .click(let name), .point(let name), .highlight(let name), .circle(let name), .arrow(let name):
-                    if labels == nil { labels = try await screen.labels(fast: useFast) }
+                    if !action.needsReview, let annotationSource {
+                        labels = try await annotationSource()
+                    } else if labels == nil {
+                        labels = try await screen.labels(fast: useFast)
+                    }
                     guard session.accepts(token) else { return }
                     label = labels?.resolve(name, exactOnly: action.needsReview)
                     guard let label else {

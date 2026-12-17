@@ -48,7 +48,9 @@ Start with Observe only enabled in Preferences. Disable it when you want to revi
 
 Start voice with the microphone. Interim speech can highlight targets while you speak. By default scrolling needs review. To preauthorize one scroll, select **Allow one spoken scroll**, point inside the same active app and say “scroll down” or “scroll up”. The permit lasts 15 seconds, applies to partial recognition, and sends at most six lines. An early match can fire before you finish speaking. No preauthorization applies to clicks or typing. End voice using the waveform. A typed follow-up discards the current utterance and restarts dictation while live video stays on. Use the waveform or Stop to end capture.
 
-Manual input interrupts active control. The optional readiness setting allows new requests after 1.5 seconds of inactivity following takeover. It does not retry partially typed text. Set movement speed, focus behavior and recognition speed in Preferences.
+While voice is on, **Cancel action** stops current work and **Discard** removes a proposal. Both keep listening. **Stop** ends capture and cancels work. A new partial utterance cancels outstanding work or a pending proposal. Use a quiet environment to avoid interruptions.
+
+Manual input interrupts active control. The optional readiness setting allows new requests after 1.5 seconds of inactivity following takeover. It does not retry partially typed text. Set movement speed, focus behavior and recognition speed in Preferences. Fast mode reduces the requested delay between characters from 7 ms to 2 ms. VYOM checks the focused field before each character. Verify the result in the target app. App switching checks for foreground activation every 10 ms for up to one second.
 
 ## Optional planner
 

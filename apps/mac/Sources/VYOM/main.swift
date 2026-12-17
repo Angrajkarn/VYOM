@@ -67,7 +67,7 @@ final class Panel: NSPanel {
                         .frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(height: 72).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
                     HStack {
-                        Button("Discard") { controller.stop("Discarded") }
+                        Button("Discard") { controller.cancelAction() }
                         Spacer()
                         Button("Allow once") { controller.approve() }.buttonStyle(.borderedProminent).tint(violet)
                     }
@@ -76,6 +76,9 @@ final class Panel: NSPanel {
                 HStack {
                     Button(controller.paused ? "Resume" : "Pause") {
                         if controller.paused { controller.run("resume") } else { controller.pause() }
+                    }
+                    if controller.listening && controller.busy {
+                        Button("Cancel action") { controller.cancelAction() }
                     }
                     Button("Stop", role: .destructive) { controller.stop() }
                     Spacer()
@@ -106,7 +109,7 @@ final class Panel: NSPanel {
                 TextField("Custom planner instructions", text: $instructions, axis: .vertical).lineLimit(2...4)
                 Text("Use a trusted local model. Screen text can include private data.").font(.caption)
             }
-            Text("Commands: highlight, point to, click, type, focus, scroll, annotate, draw, clear, again. Control-Space shows VYOM.").font(.caption).foregroundStyle(.secondary)
+            Text("Commands: highlight, circle, arrow to, point to, click, type, focus, scroll, annotate, draw, clear, again. Control-Space shows VYOM.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("Reset memory") { controller.reset() }
                 Button("Accessibility…") {
@@ -155,7 +158,7 @@ final class Panel: NSPanel {
         if smokeTest {
             Task { @MainActor in
                 controller.run("annotate VYOM test")
-                try? await Task.sleep(nanoseconds: 500_000_000)
+                await controller.waitForAction()
                 guard panel.isVisible, controller.status == "Annotation shown",
                       NSApp.windows.contains(where: { $0.isVisible && $0.ignoresMouseEvents && $0.level == .statusBar })
                 else { fatalError("Panel or overlay failed to appear") }
@@ -197,6 +200,7 @@ final class Panel: NSPanel {
                     let times = samples[path].sorted()
                     print("Vision path \(path) median \(times[9]) ns, p95 \(times[18]) ns")
                 }
+                await checkAnnotations(frame: frame, bounds: hit.bounds)
                 fixture.lockFocus()
                 NSColor.white.setFill()
                 NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()

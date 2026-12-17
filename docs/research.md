@@ -38,3 +38,18 @@ Reviewed upstream READMEs and GitHub repository metadata on 2026-12-17 UTC. Push
 ## Published evidence
 
 Original paper abstracts report [WebArena](https://arxiv.org/abs/2307.13854) 14.41% end-to-end vs 78.24% human, [OSWorld](https://arxiv.org/abs/2404.07972) 12.24% vs over 72.36% human and [SWE-bench](https://arxiv.org/abs/2310.06770) Claude 2 resolving 1.96%. These historical figures use different tasks and environments. BrowserGym provides a common environment interface for browser evaluation. No matched head-to-head results were available in this review.
+
+## Mac interaction review for VYOM 0.4
+
+The [Skydive guide](https://developers.openai.com/codex/features/skydive) and [launch entry](https://developers.openai.com/codex/changelog/#codex-2026-12-14-skydive) describe visible behavior. The [voice guide](https://developers.openai.com/codex/features/voice) and [Computer Use guide](https://developers.openai.com/codex/computer-use) describe adjacent capabilities. Their platform availability and permissions should be considered separately.
+
+| Documented interaction | VYOM implementation and limits |
+|---|---|
+| Speak, type and redirect while working | A typed follow-up retires the old utterance and restarts on-device English dictation. The screen stream stays active. Restart can briefly miss speech. |
+| React while the user speaks | Partial recognition previews a target and can trigger one expressly authorized scroll. Clicks and text entry still require review. Screen text and speech are processed separately. |
+| Show text and draw on screen | Temporary notes, lines, highlights, circles and arrows. Label matching operates on the primary display. |
+| Take over and interrupt | Manual input during control cancels the action. Optional idle readiness accepts a new command after 1.5 seconds. Partial actions never resume automatically. Cancel action can preserve voice. Stop, waveform and double Escape end capture. |
+| Preferences and memory | Pointer speed, panel focus, fast recognition, typing pace, local model output limits, planner instructions and session reset. Control-Space depends on system shortcuts. The planner proposes one action at a time. |
+| Speed | The guide gives no paired task timings. Compare measured components separately from the [live protocol](../benchmarks/README.md). |
+
+A permissioned Mac test should start a voice preview, submit a different typed target, verify no late preview replaces it, then speak a new target. Check the microphone indicator after Cancel action and again after Stop. Verify manual takeover in a disposable text field and confirm that remaining characters never replay after resuming.

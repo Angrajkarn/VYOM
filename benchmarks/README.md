@@ -2,7 +2,16 @@
 
 ## VYOM component checks
 
-Run `python -m benchmarks.local` from the root for the deterministic text workload. On a Mac, change to apps/mac and run `swift run -c release Measure` for the native command path. The latter measures decoding a click command and matching its label against 100 recognized text entries. Each iteration must match the expected rectangle. The runner alternates a linear scan and an indexed lookup on an unchanged screen. Index construction is excluded. These are component timings. Neither test measures speech, a live screen, application dispatch or another product.
+Run `python -m benchmarks.local` from the root for the deterministic text workload. On a Mac, change to apps/mac and run `swift run -c release Measure` for the native command path. The latter measures decoding a click command and matching its label against 100 recognized text entries. Each iteration must match the expected rectangle. The runner rotates three paths on an unchanged screen. Linear uses the general parser and scans all labels. Indexed uses the same parser and an exact dictionary lookup. Fast indexed uses the new parser and the same dictionary. A hundred warmups precede 10,000 checked samples per path. Index construction is excluded. These are component timings. Neither test measures speech, a live screen, application dispatch or another product.
+
+## Mac image and annotation tests
+
+Run apps/mac/build.sh on a Mac. The signed app runs a synthetic test using an 800 by 240 point image with a Settings label. The following timings use alternating path order, lower median and nearest-rank p95. Path 0 runs accurate Vision OCR on every request. Path 1 checks a SHA-256 fingerprint and reuses the label index on identical supported images within three seconds.
+
+* Vision measures image processing through verified exact match, with two warmups and 20 samples per path. A blank image then checks that removing text invalidates the target.
+* Annotation measures typed submission through synchronous AppKit window display, including verification of the target position and drawing style. It cycles through highlight, circle and arrow, with three warmups and 30 samples per path. Both use the current parser. The test checks cancellation after timing.
+
+The fixture supplies an image directly. Neither measurement includes live screen acquisition, compositor presentation, speech, a planner, user approvals or another application. Changed images pay fingerprinting overhead before OCR. Real screens with animation or blinking cursors can have a low hit rate.
 
 ## End-to-end comparison protocol
 
