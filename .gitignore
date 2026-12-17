@@ -8,3 +8,6 @@ __pycache__/
 apps/mac/.build/
 apps/mac/.swiftpm/
 apps/mac/dist/
+
+apps/windows/bin/
+apps/windows/obj/
