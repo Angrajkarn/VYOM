@@ -112,6 +112,7 @@ sealed class Panel : Form
         try
         {
             await Task.Run(() => Desktop.Run(actions, token), token);
+            token.ThrowIfCancellationRequested();
             if (session.Token == token) Halt("Workflow checks passed");
         }
         catch (Exception e) { if (session.Token == token) Halt("Stopped. " + e.Message); }
@@ -124,6 +125,7 @@ sealed class Panel : Form
         try
         {
             if (visual.Checked && string.IsNullOrWhiteSpace(model.Text)) throw new ArgumentException("Choose a local model");
+            command.Clear();
             speech = new SpeechRecognitionEngine();
             speech.LoadGrammar(new DictationGrammar());
             speech.SetInputToDefaultAudioDevice();
@@ -190,6 +192,7 @@ static class Program
     static int Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.Length == 2 && args[0] == "--fixture") { Integration.Fixture(int.Parse(args[1])); return 0; }
         if (args.Length > 0 && args[0] == "--test")
         {
             using var panel = new Panel();
@@ -203,7 +206,7 @@ static class Program
             try { Desktop.Run(new[] { new Desktop.Action(new Step("focus","A"), null) }, new CancellationToken(true)).GetAwaiter().GetResult(); return 3; }
             catch (OperationCanceledException) {}
             panel.Close();
-            return 0;
+            return Integration.Test();
         }
         Application.Run(new Panel());
         return 0;

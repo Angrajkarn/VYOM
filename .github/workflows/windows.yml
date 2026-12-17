@@ -18,8 +18,8 @@ jobs:
       - name: Run packaged checks
         shell: pwsh
         run: |
-          $p = Start-Process .\dist\VYOM.exe -ArgumentList '--test' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Checks failed ($($p.ExitCode))" }
+          $p = Start-Process .\dist\VYOM.exe -ArgumentList '--test' -RedirectStandardError errors.txt -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content errors.txt; throw "Checks failed ($($p.ExitCode))" }
       - uses: actions/upload-artifact@v4
         with:
           name: VYOM-Windows-x64
