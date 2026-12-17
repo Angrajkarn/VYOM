@@ -117,6 +117,7 @@ final class Panel: NSPanel {
     var panel: Panel!
     var item: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: ["keepFocus": true])
         NSApp.setActivationPolicy(.accessory)
         panel = Panel(contentRect: NSRect(x: 0,y: 0,width: 440,height: 260),
                       styleMask: [.titled,.closable,.nonactivatingPanel,.fullSizeContentView],
@@ -156,6 +157,22 @@ final class Panel: NSPanel {
                       !NSApp.windows.contains(where: { $0.isVisible && $0.ignoresMouseEvents && $0.level == .statusBar })
                 else { fatalError("Stop did not clear the overlay") }
                 print("VYOM panel, annotation and stop passed")
+                // Use a synthetic image to exercise Vision without capturing the runner's desktop.
+                let size = NSSize(width: 800, height: 240)
+                let fixture = NSImage(size: size)
+                fixture.lockFocus()
+                NSColor.white.setFill()
+                NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()
+                ("Settings" as NSString).draw(at: NSPoint(x: 80, y: 84), withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 54, weight: .medium), .foregroundColor: NSColor.black
+                ])
+                fixture.unlockFocus()
+                guard let image = fixture.cgImage(forProposedRect: nil, context: nil, hints: nil) else { fatalError("No fixture") }
+                let frame = Frame(image: image, display: CGMainDisplayID(), size: size, revision: nil)
+                guard let index = try? Screen.recognize(frame, fast: false),
+                      let hit = index.resolve("Settings", exactOnly: true),
+                      hit.bounds.contains(CGPoint(x: 155, y: 121)) else { fatalError("Target recognition failed") }
+                print("Vision recognized Settings at the expected screen position")
                 NSApp.terminate(nil)
             }
         }

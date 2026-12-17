@@ -46,3 +46,15 @@ final class CommandsTests: XCTestCase {
         XCTAssertTrue(session.escape(at: 1.8))
     }
 }
+
+extension CommandsTests {
+    func testRepeatedTargets() {
+        let a = Label("Save", .zero), b = Label("Save as", .zero)
+        let index = LabelIndex([a, b])
+        XCTAssertEqual(index.resolve("SAVE"), a)
+        XCTAssertEqual(index.resolve("as"), b)
+        XCTAssertNil(index.resolve("as", exactOnly: true))
+        XCTAssertNil(index.resolve("sav"))
+        XCTAssertNil(LabelIndex([a,a]).resolve("save"))
+    }
+}

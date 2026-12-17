@@ -8,6 +8,7 @@ struct Proposal {
     let label: Label?
     let app: NSRunningApplication
     let field: AXUIElement?
+    let created = ProcessInfo.processInfo.systemUptime
 }
 
 @MainActor final class Controller: ObservableObject {
@@ -63,6 +64,10 @@ struct Proposal {
             return
         }
         if moving || (!local && busy && event.type != .mouseMoved) { pause() }
+        else if pending != nil && !local && event.type != .mouseMoved {
+            invalidate()
+            status = "Control returned to you · request a new action"
+        }
     }
 
     @discardableResult private func invalidate(paused: Bool = false) -> Int {
@@ -86,7 +91,7 @@ struct Proposal {
         session.forget(); input = ""; elapsed = ""
     }
     func toggleVoice() {
-        if listening { endVoice(); status = "Voice off"; return }
+        if listening { stop("Voice off"); return }
         guard !paused else { status = "Resume first"; return }
         listening = true
         status = "Waiting for screen and microphone permissions…"
@@ -167,7 +172,7 @@ struct Proposal {
             do {
                 var actionText = text
                 var parsed = command
-                var labels: [Label]?
+                var labels: LabelIndex?
                 let useFast = fast
                 if parsed == nil {
                     guard defaults.bool(forKey: "planner"), let model = defaults.string(forKey: "model"), !model.isEmpty else {
@@ -177,7 +182,7 @@ struct Proposal {
                     if defaults.bool(forKey: "context") { labels = try await screen.labels(fast: useFast) }
                     guard session.accepts(token) else { return }
                     actionText = try await Planner.suggest(goal: text, instructions: defaults.string(forKey: "instructions") ?? "",
-                                                         model: model, labels: labels ?? [], fast: useFast)
+                                                         model: model, labels: labels?.labels ?? [], fast: useFast)
                     parsed = Command.parse(actionText)
                 }
                 guard let action = parsed, session.accepts(token) else { return }
@@ -186,7 +191,7 @@ struct Proposal {
                 case .click(let name), .point(let name), .highlight(let name):
                     if labels == nil { labels = try await screen.labels(fast: useFast) }
                     guard session.accepts(token) else { return }
-                    label = Label.resolve(name, in: labels ?? [])
+                    label = labels?.resolve(name, exactOnly: action.needsReview)
                     guard let label else {
                         busy = false; status = "No unique match. Try a more specific label."
                         return
@@ -236,7 +241,12 @@ struct Proposal {
     }
     func approve() {
         guard let proposal = pending, !paused, !defaults.bool(forKey: "observeOnly") else { return }
+        guard ProcessInfo.processInfo.systemUptime - proposal.created <= 30 else {
+            stop("Approval expired. Request the action again.")
+            return
+        }
         let token = invalidate()
+        panel?.resignKey()
         let pid = proposal.app.processIdentifier
         let speed = defaults.integer(forKey: "speed")
         started = Date(); busy = true; moving = true; status = "Acting · move the pointer to interrupt"
@@ -257,7 +267,7 @@ struct Proposal {
                     try check()
                     let fresh = try await screen.labels(fast: fast, fresh: true)
                     try check()
-                    guard let actual = Label.resolve(name, in: fresh), let old = proposal.label,
+                    guard let actual = fresh.resolve(name, exactOnly: true), let old = proposal.label,
                           actual.text == old.text, old.bounds.insetBy(dx: -3, dy: -3).contains(actual.bounds) else { throw Issue.changed }
                     let point = CGPoint(x: actual.bounds.midX, y: actual.bounds.midY)
                     guard Input.owns(point, pid: pid) else { throw Issue.changed }
@@ -290,6 +300,7 @@ struct Proposal {
                     guard Input.owns(point,pid: pid) else { throw Issue.changed }
                     try await Input.move(to: point,duration: 0.1,validate: check)
                     try check()
+                    guard Input.owns(point, pid: pid) else { throw Issue.changed }
                     try Input.scroll(n)
                 default: throw Issue.changed
                 }

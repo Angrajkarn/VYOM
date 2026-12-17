@@ -18,6 +18,7 @@ struct Frame {
     let image: CGImage
     let display: CGDirectDisplayID
     let size: CGSize
+    let revision: UInt64?
 }
 
 // Holds only the newest video frame. No screen or audio files are written.
@@ -29,6 +30,8 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
     private var display: CGDirectDisplayID = 0
     private var logicalSize: CGSize = .zero
     private var epoch = 0
+    private var revision: UInt64 = 0
+    private var recognized: (fast: Bool, index: LabelIndex)?
     var failed: (() -> Void)?
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -36,6 +39,8 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
               let info = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let status = info.first?[.status] as? Int, status == SCFrameStatus.complete.rawValue,
               let pixel = sampleBuffer.imageBuffer else { return }
+        revision &+= 1
+        recognized = nil
         buffer = pixel
     }
 
@@ -85,7 +90,7 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
     @MainActor func stop() {
         epoch += 1
         let old = queue.sync { () -> SCStream? in
-            defer { stream = nil; buffer = nil }
+            defer { stream = nil; buffer = nil; recognized = nil; revision &+= 1 }
             return stream
         }
         if let old { Task { try? await old.stopCapture() } }
@@ -96,27 +101,43 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
             guard let buffer, display == CGMainDisplayID() else { return nil }
             let image = CIImage(cvPixelBuffer: buffer)
             guard let cg = ci.createCGImage(image, from: image.extent) else { return nil }
-            return Frame(image: cg, display: display, size: logicalSize)
+            return Frame(image: cg, display: display, size: logicalSize, revision: revision)
         }) { return cached }
         let (filter, config, target) = try await configuration()
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        return Frame(image: image, display: target.displayID, size: CGSize(width: target.width, height: target.height))
+        return Frame(image: image, display: target.displayID, size: CGSize(width: target.width, height: target.height), revision: nil)
     }
 
-    func labels(fast: Bool, fresh: Bool = false) async throws -> [Label] {
+    func labels(fast: Bool, fresh: Bool = false) async throws -> LabelIndex {
+        try Task.checkCancellation()
+        if !fresh, let hit = queue.sync(execute: { () -> LabelIndex? in
+            guard display == CGMainDisplayID(), let recognized, recognized.fast == fast else { return nil }
+            return recognized.index
+        }) { return hit }
         let frame = try await frame(fresh: fresh)
         try Task.checkCancellation()
+        let index = try Self.recognize(frame, fast: fast)
+        if let version = frame.revision {
+            queue.sync {
+                if version == revision { recognized = (fast,index) }
+            }
+        }
+        return index
+    }
+
+    static func recognize(_ frame: Frame, fast: Bool) throws -> LabelIndex {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = fast ? .fast : .accurate
         request.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: frame.image, options: [:]).perform([request])
         try Task.checkCancellation()
         guard frame.display == CGMainDisplayID() else { throw Issue.changed }
-        return (request.results ?? []).compactMap { observation in
+        let labels: [Label] = (request.results ?? []).compactMap { observation in
             guard let text = observation.topCandidates(1).first?.string else { return nil }
             let b = observation.boundingBox
             return Label(text, CGRect(x: b.minX * frame.size.width, y: (1 - b.maxY) * frame.size.height,
                                       width: b.width * frame.size.width, height: b.height * frame.size.height))
         }
+        return LabelIndex(labels)
     }
 }

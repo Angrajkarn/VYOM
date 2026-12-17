@@ -95,3 +95,26 @@ public struct Session {
         return false
     }
 }
+
+// Index repeated requests against the same captured screen. Ambiguity fails closed.
+public struct LabelIndex {
+    public let labels: [Label]
+    private let byName: [String: [Label]]
+
+    public init(_ labels: [Label]) {
+        self.labels = labels
+        byName = Dictionary(grouping: labels, by: { $0.text.lowercased() })
+    }
+    public func resolve(_ phrase: String, exactOnly: Bool = false) -> Label? {
+        let key = phrase.lowercased()
+        guard !key.isEmpty else { return nil }
+        if let exact = byName[key] { return exact.count == 1 ? exact.first : nil }
+        if exactOnly { return nil }
+        var candidate: Label?
+        for (name, matches) in byName where name.contains(key) {
+            guard candidate == nil, matches.count == 1 else { return nil }
+            candidate = matches.first
+        }
+        return candidate
+    }
+}

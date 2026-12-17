@@ -3,16 +3,24 @@ import Foundation
 import VyomCore
 
 let labels = (0..<100).map { Label("Item \($0)", CGRect(x: $0, y: 0, width: 1, height: 1)) }
-var samples: [UInt64] = []
+let index = LabelIndex(labels)
+var samples = [[UInt64](), [UInt64]()]
 for i in 0..<10100 {
     let n = i % labels.count
     let input = "click Item \(n)"
-    let start = DispatchTime.now().uptimeNanoseconds
-    guard case .click(let name)? = Command.parse(input),
-          let result = Label.resolve(name, in: labels), result == labels[n] else { fatalError("Incorrect target") }
-    let elapsed = DispatchTime.now().uptimeNanoseconds - start
-    if i >= 100 { samples.append(elapsed) }
+    for method in (i.isMultiple(of: 2) ? [0, 1] : [1, 0]) {
+        let start = DispatchTime.now().uptimeNanoseconds
+        guard case .click(let name)? = Command.parse(input) else { fatalError("Parse failure") }
+        let hit = method == 0 ? Label.resolve(name, in: labels) : index.resolve(name, exactOnly: true)
+        guard hit == labels[n] else { fatalError("Incorrect target") }
+        let elapsed = DispatchTime.now().uptimeNanoseconds - start
+        if i >= 100 { samples[method].append(elapsed) }
+    }
 }
-samples.sort()
-print("Compiled command + cached 100-label lookup, 100 warmups, \(samples.count) verified")
-print("Median \(samples[4999]) ns, p95 \(samples[9499]) ns. No OCR, inference, app input or rendering included.")
+print("Repeated commands on an unchanged 100-label screen, 100 warmups, 10000 verified per path")
+for method in 0...1 {
+    let sorted = samples[method].sorted()
+    let name = method == 0 ? "Linear" : "Indexed"
+    print("\(name) median \(sorted[4999]) ns, p95 \(sorted[9499]) ns")
+}
+print("Excludes index construction, OCR, inference, app input and rendering.")
