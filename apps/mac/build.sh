@@ -11,4 +11,5 @@ cp "$(swift build -c release --show-bin-path)/VYOM" "$bundle/Contents/MacOS/VYOM
 plutil -lint "$bundle/Contents/Info.plist"
 codesign --force --sign "${VYOM_SIGN_IDENTITY:--}" "$bundle"
 codesign --verify --strict "$bundle"
+"$bundle/Contents/MacOS/VYOM" --smoke-test
 ditto -c -k --keepParent "$bundle" dist/VYOM-mac.zip

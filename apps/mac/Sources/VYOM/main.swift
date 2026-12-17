@@ -133,7 +133,8 @@ final class Panel: NSPanel {
         panel.setContentSize(host.fittingSize)
         panel.center()
         controller.panel = panel
-        controller.install()
+        let smokeTest = CommandLine.arguments.contains("--smoke-test")
+        if !smokeTest { controller.install() }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.title = "VYOM"
         let menu = NSMenu()
@@ -143,6 +144,21 @@ final class Panel: NSPanel {
         }
         item.menu = menu
         showPanel()
+        if smokeTest {
+            Task { @MainActor in
+                controller.run("annotate VYOM test")
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard panel.isVisible, controller.status == "Annotation shown",
+                      NSApp.windows.contains(where: { $0.isVisible && $0.ignoresMouseEvents && $0.level == .statusBar })
+                else { fatalError("Panel or overlay failed to appear") }
+                controller.stop()
+                guard controller.pending == nil, !controller.listening,
+                      !NSApp.windows.contains(where: { $0.isVisible && $0.ignoresMouseEvents && $0.level == .statusBar })
+                else { fatalError("Stop did not clear the overlay") }
+                print("VYOM panel, annotation and stop passed")
+                NSApp.terminate(nil)
+            }
+        }
     }
     @objc func showPanel() { panel.makeKeyAndOrderFront(nil) }
     @objc func halt() { controller.stop() }
@@ -151,7 +167,9 @@ final class Panel: NSPanel {
     func applicationWillTerminate(_ notification: Notification) { controller.stop() }
 }
 
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
+}

@@ -30,7 +30,7 @@ import VyomCore
               let element, AXUIElementGetPid(element, &actual) == .success else { return false }
         return actual == pid
     }
-    static func move(to target: CGPoint, duration: Double, validate: () throws -> Void) async throws {
+    static func move(to target: CGPoint, duration: Double, validate: @MainActor () throws -> Void) async throws {
         guard let start = CGEvent(source: nil)?.location else { throw Issue.changed }
         let steps = max(1, Int(duration * 60))
         for i in 1...steps {
@@ -46,7 +46,7 @@ import VyomCore
             try send(CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left))
         }
     }
-    static func write(_ text: String, validate: () throws -> Void) async throws {
+    static func write(_ text: String, validate: @MainActor () throws -> Void) async throws {
         for character in text {
             try validate()
             let units = Array(String(character).utf16)

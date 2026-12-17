@@ -242,7 +242,7 @@ struct Proposal {
         started = Date(); busy = true; moving = true; status = "Acting · move the pointer to interrupt"
         work = Task {
             do {
-                func check() throws {
+                @MainActor func check() throws {
                     try Task.checkCancellation()
                     guard session.accepts(token), !proposal.app.isTerminated, AXIsProcessTrusted(),
                           NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { throw Issue.changed }
