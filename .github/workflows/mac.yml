@@ -1,0 +1,20 @@
+name: VYOM Mac
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test, build, measure and sign
+        run: apps/mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VYOM-mac
+          path: apps/mac/dist/VYOM-mac.zip
+          if-no-files-found: error

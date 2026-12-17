@@ -1,0 +1,305 @@
+import AppKit
+import VyomCore
+
+struct Proposal {
+    let text: String
+    let action: Command
+    let label: Label?
+    let app: NSRunningApplication
+    let field: AXUIElement?
+}
+
+@MainActor final class Controller: ObservableObject {
+    @Published var input = ""
+    @Published var status = "Try “highlight Settings” or “annotate Hello”"
+    @Published var pending: Proposal?
+    @Published var listening = false
+    @Published var transcript = ""
+    @Published var busy = false
+    @Published var paused = false
+    @Published var elapsed = ""
+    @Published var settings = false
+    weak var panel: NSPanel?
+    private let screen = Screen()
+    private let voice = Dictation()
+    private let overlay = Overlay()
+    private var session = Session()
+    private var work: Task<Void, Never>?
+    private var speechTimer: Task<Void, Never>?
+    private var voiceJob: Task<Void, Never>?
+    private var voiceEpoch = 0
+    private var moving = false
+    private var localMonitor: Any?
+    private var globalMonitor: Any?
+    private var partial = ""
+    private var started = Date()
+    private var defaults: UserDefaults { .standard }
+    private var fast: Bool { defaults.bool(forKey: "fast") }
+
+    func install() {
+        screen.failed = { [weak self] in self?.stop("Screen capture ended") }
+        voice.disconnected = { [weak self] in self?.stop("Voice ended. Start again when ready.") }
+        voice.transcript = { [weak self] text, final in self?.heard(text, final: final) }
+        let mask: NSEvent.EventTypeMask = [.keyDown, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel]
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] e in
+            self?.observe(e, local: false)
+        }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] e in
+            self?.observe(e, local: true)
+            return e.type == .keyDown && e.keyCode == 53 ? nil : e
+        }
+    }
+
+    private func observe(_ event: NSEvent, local: Bool) {
+        if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == Input.marker { return }
+        if event.type == .keyDown && event.keyCode == 53 {
+            if !event.isARepeat && session.escape(at: ProcessInfo.processInfo.systemUptime) { stop() }
+            else { pause() }
+            return
+        }
+        if event.type == .keyDown && event.keyCode == 49 && event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control {
+            panel?.makeKeyAndOrderFront(nil)
+            return
+        }
+        if moving || (!local && busy && event.type != .mouseMoved) { pause() }
+    }
+
+    @discardableResult private func invalidate(paused: Bool = false) -> Int {
+        let token = session.interrupt(paused: paused)
+        work?.cancel(); work = nil; pending = nil
+        moving = false; busy = false; self.paused = paused
+        overlay.clear()
+        return token
+    }
+    func pause() {
+        invalidate(paused: true)
+        status = "Paused. Resume with a new request."
+    }
+    func stop(_ message: String = "Stopped") {
+        invalidate()
+        endVoice()
+        status = message
+    }
+    func reset() {
+        stop("Session memory cleared")
+        session.forget(); input = ""; elapsed = ""
+    }
+    func toggleVoice() {
+        if listening { endVoice(); status = "Voice off"; return }
+        guard !paused else { status = "Resume first"; return }
+        listening = true
+        status = "Waiting for screen and microphone permissions…"
+        let epoch = voiceEpoch
+        voiceJob = Task {
+            do {
+                try await screen.start()
+                guard epoch == voiceEpoch else { return }
+                try await voice.start()
+                if epoch == voiceEpoch { status = "Listening on device · English" }
+            } catch {
+                if epoch == voiceEpoch { stop(error.localizedDescription) }
+            }
+        }
+    }
+    func endVoice() {
+        voiceEpoch += 1; listening = false
+        voiceJob?.cancel(); speechTimer?.cancel()
+        voice.stop(); screen.stop()
+        transcript = ""; partial = ""
+    }
+    private func heard(_ text: String, final: Bool) {
+        guard listening else { return }
+        transcript = text
+        if Command.parse(text) == .stop { stop(); return }
+        if Command.parse(text) == .pause { pause() }
+        if !paused && !final && text != partial {
+            partial = text
+            if moving { invalidate(); status = "Listening for changes…" }
+            // Preview the target as the user speaks. Partial transcripts never dispatch input.
+            if let command = Command.parse(text) {
+                switch command {
+                case .highlight(let label), .click(let label), .point(let label):
+                    if label.count >= 3 { run("highlight " + label, preview: true) }
+                default: break
+                }
+            }
+        }
+        speechTimer?.cancel()
+        let epoch = voiceEpoch
+        speechTimer = Task {
+            if !final {
+                do { try await Task.sleep(nanoseconds: 850_000_000) } catch { return }
+            }
+            guard listening, epoch == voiceEpoch else { return }
+            voice.stop()
+            partial = ""; transcript = ""
+            if !text.isEmpty { run(text) }
+            guard listening, epoch == voiceEpoch else { return }
+            do { try await voice.start() }
+            catch { if listening && epoch == voiceEpoch { stop(error.localizedDescription) } }
+        }
+    }
+
+    func submit() {
+        let text = input
+        guard !text.isEmpty else { return }
+        input = ""
+        if listening { endVoice() }
+        run(text)
+    }
+    func run(_ text: String, preview: Bool = false) {
+        let command = Command.parse(text)
+        if command == .stop { stop(); return }
+        if command == .pause { pause(); return }
+        if command == .resume { invalidate(); status = "Ready for a new instruction"; return }
+        if command == .reset { reset(); return }
+        guard !paused else { return }
+        if command == .repeatLast {
+            if let old = session.last { run(old) } else { status = "No previous action" }
+            return
+        }
+        let token = invalidate()
+        started = Date(); elapsed = ""
+        if command == .clear { status = "Annotations cleared"; return }
+        busy = true; status = "Locating target…"
+        work = Task {
+            do {
+                var actionText = text
+                var parsed = command
+                var labels: [Label]?
+                let useFast = fast
+                if parsed == nil {
+                    guard defaults.bool(forKey: "planner"), let model = defaults.string(forKey: "model"), !model.isEmpty else {
+                        throw Issue.model
+                    }
+                    status = "Asking the local planner…"
+                    if defaults.bool(forKey: "context") { labels = try await screen.labels(fast: useFast) }
+                    guard session.accepts(token) else { return }
+                    actionText = try await Planner.suggest(goal: text, instructions: defaults.string(forKey: "instructions") ?? "",
+                                                         model: model, labels: labels ?? [], fast: useFast)
+                    parsed = Command.parse(actionText)
+                }
+                guard let action = parsed, session.accepts(token) else { return }
+                var label: Label?
+                switch action {
+                case .click(let name), .point(let name), .highlight(let name):
+                    if labels == nil { labels = try await screen.labels(fast: useFast) }
+                    guard session.accepts(token) else { return }
+                    label = Label.resolve(name, in: labels ?? [])
+                    guard let label else {
+                        busy = false; status = "No unique match. Try a more specific label."
+                        return
+                    }
+                    overlay.show(rect: label.bounds)
+                case .line(let a,let b,let c,let d):
+                    let p = CGPoint(x: a,y: b), q = CGPoint(x: c,y: d)
+                    let rect = CGDisplayBounds(CGMainDisplayID())
+                    guard rect.contains(p), rect.contains(q) else { throw Issue.display }
+                    overlay.show(line: (p,q))
+                case .note(let note): overlay.show(note: note)
+                default: break
+                }
+                busy = false
+                if !action.needsReview {
+                    if !preview { session.remember(actionText) }
+                    status = preview ? "Target preview · still listening" : "Annotation shown"
+                    timing()
+                    return
+                }
+                guard !defaults.bool(forKey: "observeOnly") else { status = "Observe only · control disabled"; return }
+                guard AXIsProcessTrusted() else { status = "Allow Accessibility in System Settings to control apps."; return }
+                let target: NSRunningApplication
+                if case .focus(let name) = action {
+                    let matches = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.localizedName?.lowercased() == name.lowercased() }
+                    guard matches.count == 1 else { throw Issue.changed }
+                    target = matches[0]
+                } else {
+                    guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { throw Issue.changed }
+                    target = front
+                }
+                var field: AXUIElement?
+                if case .write = action {
+                    field = Input.focusField(target.processIdentifier)
+                    guard field != nil else { status = "Focus a standard, non-secure text field first."; return }
+                }
+                pending = Proposal(text: actionText, action: action, label: label, app: target, field: field)
+                status = "Confirm for " + (target.localizedName ?? "the active app")
+                timing()
+            } catch {
+                if session.accepts(token) { busy = false; status = error.localizedDescription }
+            }
+        }
+    }
+    private func timing() {
+        elapsed = String(format: "%.0f ms", Date().timeIntervalSince(started) * 1000)
+    }
+    func approve() {
+        guard let proposal = pending, !paused, !defaults.bool(forKey: "observeOnly") else { return }
+        let token = invalidate()
+        let pid = proposal.app.processIdentifier
+        let speed = defaults.integer(forKey: "speed")
+        started = Date(); busy = true; moving = true; status = "Acting · move the pointer to interrupt"
+        work = Task {
+            do {
+                func check() throws {
+                    try Task.checkCancellation()
+                    guard session.accepts(token), !proposal.app.isTerminated, AXIsProcessTrusted(),
+                          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { throw Issue.changed }
+                }
+                switch proposal.action {
+                case .focus:
+                    guard session.accepts(token), !proposal.app.isTerminated,
+                          proposal.app.activate(options: []) else { throw Issue.changed }
+                    try await Task.sleep(nanoseconds: 250_000_000)
+                    try check()
+                case .click(let name), .point(let name):
+                    try check()
+                    let fresh = try await screen.labels(fast: fast, fresh: true)
+                    try check()
+                    guard let actual = Label.resolve(name, in: fresh), let old = proposal.label,
+                          actual.text == old.text, old.bounds.insetBy(dx: -3, dy: -3).contains(actual.bounds) else { throw Issue.changed }
+                    let point = CGPoint(x: actual.bounds.midX, y: actual.bounds.midY)
+                    guard Input.owns(point, pid: pid) else { throw Issue.changed }
+                    try await Input.move(to: point, duration: speed == 1 ? 0.65 : (speed == 2 ? 0.08 : 0.27), validate: check)
+                    try check()
+                    if case .click = proposal.action {
+                        guard Input.owns(point, pid: pid) else { throw Issue.changed }
+                        try Input.click(at: point)
+                    }
+                case .write(let text):
+                    try check()
+                    guard let field = proposal.field else { throw Issue.changed }
+                    try await Input.write(text) {
+                        try check()
+                        guard let now = Input.focusField(pid), CFEqual(field, now) else { throw Issue.changed }
+                    }
+                case .scroll(let n):
+                    try check()
+                    // Scroll at the target window centre, never at the confirmation button.
+                    let app = AXUIElementCreateApplication(pid)
+                    var target: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(app,kAXFocusedWindowAttribute as CFString,&target) == .success, let target else { throw Issue.changed }
+                    let window = target as! AXUIElement
+                    var p: CFTypeRef?, s: CFTypeRef?
+                    var pos = CGPoint.zero, size = CGSize.zero
+                    guard AXUIElementCopyAttributeValue(window,kAXPositionAttribute as CFString,&p) == .success,
+                          AXUIElementCopyAttributeValue(window,kAXSizeAttribute as CFString,&s) == .success,
+                          let p, let s, AXValueGetValue(p as! AXValue,.cgPoint,&pos), AXValueGetValue(s as! AXValue,.cgSize,&size) else { throw Issue.changed }
+                    let point = CGPoint(x: pos.x+size.width/2,y: pos.y+size.height/2)
+                    guard Input.owns(point,pid: pid) else { throw Issue.changed }
+                    try await Input.move(to: point,duration: 0.1,validate: check)
+                    try check()
+                    try Input.scroll(n)
+                default: throw Issue.changed
+                }
+                guard session.accepts(token) else { return }
+                timing(); busy = false; moving = false
+                if case .write = proposal.action { session.forget() } else { session.remember(proposal.text) }
+                status = "Input sent · check the result in the app"
+                if defaults.bool(forKey: "keepFocus") { panel?.makeKeyAndOrderFront(nil) }
+            } catch {
+                if session.accepts(token) { busy = false; moving = false; status = error.localizedDescription }
+            }
+        }
+    }
+}

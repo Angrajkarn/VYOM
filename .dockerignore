@@ -1,6 +1,7 @@
 *
 !requirements.txt
 !apps/
+apps/mac/
 !packages/
 !connectors/
 **/__pycache__
