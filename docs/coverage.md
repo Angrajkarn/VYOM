@@ -1,4 +1,4 @@
-# Original brief coverage · Web 0.2 and desktop 0.6
+# Original brief coverage · Web 0.2 and desktop 0.7
 
 Use this as a release checklist. Each row maps to sections of the original brief. A passing local test establishes only the behavior it checks.
 

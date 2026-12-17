@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live guidance · VYOM</title>
+  <link rel="icon" href="/vyom.png">
+  <link rel="stylesheet" href="/live.css">
+  <script defer src="/live.js"></script>
+</head>
+<body>
+  <header><img src="/vyom.png" width="38" height="38" alt="">VYOM <a href="/">Return to workspace</a></header>
+  <main>
+    <p class="caption">OPENAI REALTIME</p>
+    <h1>Live guidance</h1>
+    <p>Choose a window or tab, then ask about what you see. VYOM sends live microphone audio and up to one screen image per second to OpenAI. API charges apply.</p>
+    <p>Choose a non-sensitive window. Guidance is advisory. This session cannot control your computer.</p>
+    <section>
+      <div class="row"><span role="status" id="state">Checking configuration…</span><button id="stop" disabled>Stop</button></div>
+      <video muted playsinline id="preview" hidden></video>
+      <div id="answer" aria-live="polite"></div>
+      <label><input type="checkbox" id="consent"> I agree to share the selected screen and microphone with OpenAI for this session.</label>
+      <button id="start" disabled>Choose screen and start</button>
+    </section>
+    <p class="hint">Press Escape or use the browser’s Stop sharing control to disconnect. Sessions end automatically after five minutes.</p>
+  </main>
+</body>
+</html>

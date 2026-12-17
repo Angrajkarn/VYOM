@@ -62,6 +62,25 @@ import VyomCore
             }
         }
     }
+    static func scrollWindow(_ n: Int, pid: pid_t, validate: @MainActor () throws -> Void) async throws {
+        try validate()
+        // Scroll at the target window centre, never at the confirmation button.
+        let app = AXUIElementCreateApplication(pid)
+        var target: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app,kAXFocusedWindowAttribute as CFString,&target) == .success, let target else { throw Issue.changed }
+        let window = target as! AXUIElement
+        var p: CFTypeRef?, s: CFTypeRef?
+        var pos = CGPoint.zero, size = CGSize.zero
+        guard AXUIElementCopyAttributeValue(window,kAXPositionAttribute as CFString,&p) == .success,
+              AXUIElementCopyAttributeValue(window,kAXSizeAttribute as CFString,&s) == .success,
+              let p, let s, AXValueGetValue(p as! AXValue,.cgPoint,&pos), AXValueGetValue(s as! AXValue,.cgSize,&size) else { throw Issue.changed }
+        let point = CGPoint(x: pos.x+size.width/2,y: pos.y+size.height/2)
+        guard owns(point,pid: pid) else { throw Issue.changed }
+        try await move(to: point,duration: 0.1,validate: validate)
+        try validate()
+        guard owns(point, pid: pid) else { throw Issue.changed }
+        try scroll(n)
+    }
     static func scroll(_ amount: Int) throws {
         try send(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(amount), wheel2: 0, wheel3: 0))
     }

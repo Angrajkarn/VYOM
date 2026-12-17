@@ -20,8 +20,8 @@ record Step(string Verb, string Value, string Text = "")
             if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[1]))
                 throw new ArgumentException("Use focus WINDOW | verify LABEL");
             var verb = parts[0].ToLowerInvariant();
-            if (verb is not ("focus" or "verify" or "click" or "set"))
-                throw new ArgumentException("Use focus, verify, click or set");
+            if (verb is not ("focus" or "verify" or "click" or "set" or "seek"))
+                throw new ArgumentException("Use focus, seek, verify, click or set");
             var values = verb == "set" ? parts[1].Split(" = ", 2) : new[] { parts[1] };
             if ((verb == "set" && values.Length != 2) || values.Any(string.IsNullOrWhiteSpace))
                 throw new ArgumentException("Use set FIELD = TEXT");
@@ -94,6 +94,26 @@ static class Desktop
                 SetForegroundWindow(target.Handle);
                 for (int n = 0; n < 20 && GetForegroundWindow() != target.Handle; n++)
                     await Task.Delay(50, token);
+                Check();
+            }
+            else if (step.Verb == "seek")
+            {
+                if (Find(target, step.Value, true) == null)
+                {
+                    var items = AutomationElement.FromHandle(target.Handle).FindAll(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.NameProperty, step.Value, PropertyConditionFlags.IgnoreCase))
+                        .Cast<AutomationElement>().Where(e => e.Current.ProcessId == target.Pid).ToList();
+                    if (items.Count != 1 || items[0].Current.IsPassword ||
+                        !items[0].TryGetCurrentPattern(ScrollItemPattern.Pattern, out var pattern))
+                        throw new UnverifiedException($"Cannot scroll to {step.Value}");
+                    Check();
+                    ((ScrollItemPattern)pattern).ScrollIntoView();
+                    for (int n = 0; n < 10 && Find(target, step.Value, true) == null; n++)
+                        await Task.Delay(100, token);
+                    Check();
+                    if (Find(target, step.Value, true) == null)
+                        throw new UnverifiedException($"Cannot locate {step.Value}");
+                }
                 Check();
             }
             else if (step.Verb == "verify")

@@ -401,3 +401,9 @@ button:disabled {
 header img {
   border-radius: 8px;
 }
+.live-link {
+  padding: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.live-link:hover { text-decoration: underline; }

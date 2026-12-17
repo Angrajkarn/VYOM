@@ -49,7 +49,7 @@ static class Integration
                     throw new Exception("Missing label incorrectly verified");
                 }
                 catch (UnverifiedException) {}
-                var retry = Goal.Parse(Json(target + " | click Reveal | verify Verified"), first.Request, first.Model, first);
+                var retry = Goal.Parse(Json(target + " | seek Reveal | click Reveal | verify Verified"), first.Request, first.Model, first);
                 var actions = Desktop.Bind(Step.Parse(retry.Workflow));
                 await Desktop.Run(actions, token);
                 await Desktop.Run(Desktop.Bind(steps), token);

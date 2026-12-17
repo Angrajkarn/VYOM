@@ -17,7 +17,7 @@ On Mac, Demo must match the application name. On Windows, it must match the wind
 
 ## Execution and recovery
 
-One approval covers the displayed sequence for up to 12 steps. The plan can switch between open applications. Model plans only use focus, click and verify. A click requires a following check for a newly visible label. The last step must be a check. Every label must be visible in two successive observations. Mac uses OCR plus process ownership. Windows uses UI Automation. The result reports the actual UI condition observed.
+One approval covers the displayed sequence for up to 12 steps. The plan can switch between open applications. Model plans use focus, seek, click and verify. Use seek LABEL to reveal a control before clicking or verifying it. Mac checks the foreground window and scrolls down up to four times. Windows requests ScrollIntoView on one matching accessible control if needed. Unsupported or ambiguous targets stop the search. A click requires a following check for a newly visible label. The last step must be a check. Every label must be visible in two successive observations. Mac uses OCR plus process ownership. Windows uses UI Automation. The result reports the actual UI condition observed.
 
 If a label fails to appear in time, VYOM can send one fresh screen and failure context to the local model. A replacement must preserve the final target name and label and avoid prior click names. It requires new approval. Ambiguous targets, permission failures and cancellation stop execution. Completed steps remain in effect. A new proposal never automatically replays a previous batch. Use Stop to cancel.
 

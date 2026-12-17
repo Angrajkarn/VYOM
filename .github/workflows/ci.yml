@@ -21,6 +21,7 @@ jobs:
       - run: python -m benchmarks.local
       - run: docker compose up --build --wait --wait-timeout 90
       - run: VYOM_TEST_URL=http://127.0.0.1:8080 python tests/ui.py
+      - run: VYOM_TEST_URL=http://127.0.0.1:8080 VYOM_TEST_UNSANDBOXED=1 python tests/live_ui.py
       - run: docker compose down
         if: always()
       - run: git archive --prefix=VYOM/ -o VYOM.zip HEAD

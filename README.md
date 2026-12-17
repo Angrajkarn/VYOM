@@ -2,7 +2,7 @@
 
 # VYOM
 
-[Desktop goals in 0.6](docs/desktop-goals.md) · Plan a visible task, review the proposed workflow and confirm the result with UI or file evidence.
+[Desktop goals in 0.7](docs/desktop-goals.md) · Plan a visible task, review the proposed workflow and confirm the result with UI or file evidence.
 
 **[Windows x64 companion](apps/windows/README.md)** · [Windows builds](https://github.com/Angrajkarn/VYOM/actions/workflows/windows.yml) · Reviewed multi-window workflows, speech dictation, UI Automation checks and optional local vision guidance.
 
@@ -11,6 +11,8 @@
 On macOS 14 or later, build the independent menu bar app with `apps/mac/build.sh` and launch `open apps/mac/dist/VYOM.app`. It supports typed and on-device voice requests, primary-screen text recognition, annotations, reviewed input and interruption. This is an ad hoc signed development build. See the Mac guide for permission and testing limits.
 
 ## Web workspace
+
+[Live guidance and independent verification](docs/live-and-evidence.md) · Optional OpenAI microphone and screen guidance plus read-only checks for GitHub builds and approved Google records.
 
 A local execution workspace for verified workflows, source research and approved desktop previews. Turn a short objective into a dependency graph, inspect the steps, run them against your data and download individual results. No model or paid account is required for built-in operations.
 

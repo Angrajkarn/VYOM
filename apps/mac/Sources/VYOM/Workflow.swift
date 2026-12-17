@@ -49,6 +49,24 @@ import VyomCore
                     try await Task.sleep(nanoseconds: 20_000_000)
                 }
                 try check()
+            case .seek(let name):
+                var located = false
+                for attempt in 0...4 {
+                    try check()
+                    let index = try await screen.labels(fast: false, fresh: true)
+                    try check()
+                    if index.labels.contains(where: { $0.text.lowercased() == name.lowercased() }) {
+                        guard let label = index.resolve(name, exactOnly: true),
+                              Input.owns(CGPoint(x: label.bounds.midX, y: label.bounds.midY), pid: pid)
+                        else { throw Issue.changed }
+                        located = true
+                        break
+                    }
+                    if attempt == 4 { break }
+                    try await Input.scrollWindow(-6, pid: pid) { try check() }
+                    try await Task.sleep(nanoseconds: 250_000_000)
+                }
+                guard located else { throw Issue.unverified }
             case .verify(let name):
                 var consecutive = 0
                 for _ in 0..<6 {

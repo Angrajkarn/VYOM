@@ -608,6 +608,8 @@ $("integrations").onclick = () => {
     database: "Configured SQLite alias → table and view names",
     research: "One approved URL per line → CSV",
     page: "Approved HTTPS URL → HTML",
+    checkrun: "Approved owner/repository, run ID and commit SHA → successful GitHub run",
+    checkrecord: "Service, ID and expected metadata as JSON → confirmed record",
     github: "Approved owner/repository → metadata",
     desktop: "Text → isolated Mousepad preview",
     snapshot: "HTML → PNG and accessibility tree",

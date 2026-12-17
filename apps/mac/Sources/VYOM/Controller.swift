@@ -526,22 +526,7 @@ struct Proposal {
                     }
                 case .scroll(let n):
                     try check()
-                    // Scroll at the target window centre, never at the confirmation button.
-                    let app = AXUIElementCreateApplication(pid)
-                    var target: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(app,kAXFocusedWindowAttribute as CFString,&target) == .success, let target else { throw Issue.changed }
-                    let window = target as! AXUIElement
-                    var p: CFTypeRef?, s: CFTypeRef?
-                    var pos = CGPoint.zero, size = CGSize.zero
-                    guard AXUIElementCopyAttributeValue(window,kAXPositionAttribute as CFString,&p) == .success,
-                          AXUIElementCopyAttributeValue(window,kAXSizeAttribute as CFString,&s) == .success,
-                          let p, let s, AXValueGetValue(p as! AXValue,.cgPoint,&pos), AXValueGetValue(s as! AXValue,.cgSize,&size) else { throw Issue.changed }
-                    let point = CGPoint(x: pos.x+size.width/2,y: pos.y+size.height/2)
-                    guard Input.owns(point,pid: pid) else { throw Issue.changed }
-                    try await Input.move(to: point,duration: 0.1,validate: check)
-                    try check()
-                    guard Input.owns(point, pid: pid) else { throw Issue.changed }
-                    try Input.scroll(n)
+                    try await Input.scrollWindow(n, pid: pid, validate: check)
                 default: throw Issue.changed
                 }
                 guard session.accepts(token) else { return }

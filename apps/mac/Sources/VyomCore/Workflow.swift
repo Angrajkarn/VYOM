@@ -1,7 +1,7 @@
 import Foundation
 
 public enum WorkflowStep: Equatable {
-    case focus(String), click(String), verify(String)
+    case focus(String), click(String), verify(String), seek(String)
 
     public static func parse(_ text: String) -> [WorkflowStep]? {
         guard text.utf16.count <= 1500, text.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
@@ -14,6 +14,7 @@ public enum WorkflowStep: Equatable {
             switch fields[0].lowercased() {
             case "focus": steps.append(.focus(value))
             case "click": steps.append(.click(value))
+            case "seek": steps.append(.seek(value))
             case "verify": steps.append(.verify(value))
             default: return nil
             }

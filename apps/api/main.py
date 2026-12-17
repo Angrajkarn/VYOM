@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from apps.api.realtime import router as live_router
+from connectors import outcomes as outcomes
 from connectors import productivity as productivity
 from connectors import research as research
 from connectors import sources as sources
@@ -44,6 +46,9 @@ async def lifespan(app):
 app = FastAPI(
     title="VYOM", version="0.2", lifespan=lifespan, docs_url=None, redoc_url=None
 )
+
+
+app.include_router(live_router)
 
 
 @app.middleware("http")
