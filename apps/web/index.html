@@ -12,19 +12,20 @@
       <header>
         <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
           <rect width="32" height="32" rx="9" fill="#6855ed" />
-          <path
-            d="M5 7h5l6 13 6-13h5L18 26h-4Z"
-            fill="white"
-          /></svg
+          <path d="M5 7h5l6 13 6-13h5L18 26h-4Z" fill="white" /></svg
         >VYOM
       </header>
       <button class="primary wide" id="new">
         ＋　New task <kbd>Alt N</kbd>
       </button>
+      <button id="active">◉　Active tasks</button
+      ><button id="failed">△　Failed tasks</button>
       <h3>Library</h3>
       <button id="memory">⌕　Memory</button
       ><button id="flows">◇　Workflows</button
       ><button id="schedule">◷　Scheduled</button>
+      <button id="integrations">⊞　Integrations</button
+      ><button id="performance">↗　Performance</button>
       <h3>Recent tasks</h3>
       <input
         type="search"
@@ -62,6 +63,54 @@
             maxlength="100000"
             placeholder="Paste notes, a list, Markdown or HTML here…"
           ></textarea>
+          <details id="options">
+            <summary>Execution settings</summary>
+            <div class="settings">
+              <label
+                >Planning mode<select id="mode">
+                  <option value="balanced">Balanced</option>
+                  <option value="fast">Ultra fast · no model</option>
+                  <option value="local">Fully local</option>
+                  <option value="deep">Deep reasoning</option>
+                  <option value="economy">Cost optimized</option>
+                </select></label
+              >
+              <label
+                >Priority<select id="priority">
+                  <option value="0">Normal</option>
+                  <option value="5">High</option>
+                  <option value="-5">Low</option>
+                </select></label
+              >
+              <label
+                >Total runs<input
+                  id="runs"
+                  type="number"
+                  required
+                  min="1"
+                  max="100"
+                  value="1"
+              /></label>
+              <label
+                >Minutes between runs<input
+                  id="interval"
+                  type="number"
+                  required
+                  min="1"
+                  max="43200"
+                  value="60"
+              /></label>
+              <label
+                >Delete finished task after<select id="retention">
+                  <option value="0">Keep until deleted</option>
+                  <option value="3600">1 hour</option>
+                  <option value="86400">1 day</option>
+                  <option value="604800">7 days</option>
+                  <option value="2592000">30 days</option>
+                </select></label
+              >
+            </div>
+          </details>
           <div class="row">
             <input
               type="datetime-local"

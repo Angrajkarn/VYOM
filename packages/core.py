@@ -1,19 +1,25 @@
 import collections
 import hashlib
 import json
-import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from urllib.parse import urlsplit
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .access import disabled
+from .models import endpoint, request
+
+
+def provider():
+    return endpoint()
 
 
 class Step(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     tool: str
+    require_text: str | None = Field(default=None, min_length=1, max_length=200)
+    each_line: bool = False
     needs: list[int] = Field(default_factory=list, max_length=8)
 
 
@@ -26,10 +32,15 @@ class Graph(BaseModel):
         for i, s in enumerate(self.steps):
             if (
                 s.tool not in tools
+                or disabled(s.tool)
                 or len(set(s.needs)) != len(s.needs)
                 or any(j < 0 or j >= i for j in s.needs)
             ):
                 raise ValueError("Invalid operation or dependency")
+            if s.each_line and (
+                tools[s.tool].permission != "compute" or s.tool == "review"
+            ):
+                raise ValueError("Only pure transforms allow iteration")
             if tools[s.tool].permission in ("files", "network") and s.needs:
                 raise ValueError("Source tools must be roots")
         return self
@@ -50,6 +61,7 @@ def register(name, tool):
     if name in tools or tool.permission not in (
         "compute",
         "browser",
+        "desktop",
         "files",
         "network",
     ):
@@ -132,7 +144,14 @@ pure(
     lambda s, o: o.splitlines() == headings(s),
 )
 
+
+async def review(value):
+    raise RuntimeError("Only the operator may pass a review step")
+
+
+register("review", Tool(review, lambda value, out: value == out))
 patterns = {
+    "review": r"review|approval",
     "deduplicate": r"dedup\w*|unique|remove duplicates",
     "sort": r"sort\w*|alphabetize",
     "count": r"count\w*|statistics|stats",
@@ -160,58 +179,19 @@ def plan(goal):
     return Graph(steps=nodes)
 
 
-def provider():
-    url = os.getenv("VYOM_MODEL_URL", "").rstrip("/")
-    if url:
-        parsed = urlsplit(url)
-        local = parsed.hostname in ("localhost", "127.0.0.1")
-        if (
-            not parsed.hostname
-            or parsed.username is not None
-            or parsed.query
-            or parsed.fragment
-            or (parsed.scheme != "https" and not (local and parsed.scheme == "http"))
-            or not os.getenv("VYOM_MODEL")
-        ):
-            raise ValueError(
-                "Configure an HTTPS or local model endpoint and model name"
-            )
-    return url
-
-
-async def propose(goal):
-    url = provider()
-    if not url or re.search(
-        r"(?i)(bearer\s+|sk-[a-z0-9_-]{12,}|(?:password|api[_-]?key|secret)\s*[:=])",
-        goal,
-    ):
-        raise ValueError("Unsafe endpoint")
-    available = [k for k, v in tools.items() if v.permission == "compute"]
+async def propose(goal, mode="balanced", record=None):
+    available = [
+        k for k, v in tools.items() if v.permission == "compute" and not disabled(k)
+    ]
     prompt = (
         'Return only JSON {"steps":[{"tool":"count","needs":[]}]}. Choose only '
         + ",".join(available)
         + ". needs lists earlier zero-based indices. Empty needs reads source. If impossible return {}."
     )
-    headers = {}
-    if key := os.getenv("VYOM_MODEL_KEY"):
-        headers["Authorization"] = "Bearer " + key
-    async with httpx.AsyncClient(trust_env=False, timeout=20) as client:
-        res = await client.post(
-            url + "/chat/completions",
-            headers=headers,
-            json={
-                "model": os.environ["VYOM_MODEL"],
-                "messages": [
-                    {"role": "system", "content": prompt},
-                    {"role": "user", "content": goal},
-                ],
-                "max_tokens": 512,
-            },
-        )
-        res.raise_for_status()
-        graph = Graph.model_validate_json(
-            res.json()["choices"][0]["message"]["content"]
-        )
-        if any(s.tool not in available for s in graph.steps):
-            raise ValueError("Disallowed model tool")
-        return graph
+    content, tokens = await request(goal, prompt, mode)
+    if record and type(tokens) is int and 0 <= tokens < 10000000:
+        record(tokens)
+    graph = Graph.model_validate_json(content)
+    if any(s.tool not in available for s in graph.steps):
+        raise ValueError("Disallowed model tool")
+    return graph

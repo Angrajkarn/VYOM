@@ -4,9 +4,9 @@
   "workload": "300 lines, deduplicate then sort and count, sequential SQLite WAL",
   "tasks": 100,
   "verified": 100,
-  "p50_ms": 3.986,
-  "p95_ms": 7.953,
-  "tasks_per_second": 204.93,
-  "cpu_seconds": 0.192,
-  "process_maxrss": 32652
+  "p50_ms": 5.171,
+  "p95_ms": 11.081,
+  "tasks_per_second": 147.29,
+  "cpu_seconds": 0.326,
+  "process_maxrss": 31568
 }

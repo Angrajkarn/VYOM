@@ -23,3 +23,8 @@ def test_browser(monkeypatch):
     out = asyncio.run(inspect_html(doc))
     assert verify(doc, out) and "Safe & local" in out
     assert not verify(doc, "[]")
+    from packages.browser import snapshot, verify_snapshot
+
+    capture = asyncio.run(snapshot(doc + "<button>Apply</button>"))
+    assert verify_snapshot(doc + "<button>Apply</button>", capture)
+    assert '"role": "button"' in capture and '"name": "Apply"' in capture

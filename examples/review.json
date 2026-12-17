@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"tool":"deduplicate"},
+    {"tool":"review","needs":[0]},
+    {"tool":"checksum","needs":[1],"each_line":true},
+    {"tool":"count","needs":[1]}
+  ]
+}
