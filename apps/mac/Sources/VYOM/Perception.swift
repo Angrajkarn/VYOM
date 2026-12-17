@@ -7,6 +7,7 @@ import Vision
 import VyomCore
 
 enum Issue: String, LocalizedError {
+    case goalSetup = "Enable goal sharing, select a local vision model, enable control and allow Accessibility."
     case workflow = "Use workflow focus APP | click LABEL | verify NEW LABEL. Maximum 12 steps."
     case unverified = "Expected outcome was not verified. Remaining steps cancelled."
     case display = "Allow Screen Recording and check the primary display."

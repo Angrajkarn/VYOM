@@ -14,6 +14,7 @@ struct Proposal {
 @MainActor final class Controller: ObservableObject {
     @Published var input = ""
     @Published var status = "Try “highlight Settings” or “annotate Hello”"
+    @Published var goal: Goal?
     @Published var workflow: Workflow?
     @Published var pending: Proposal?
     @Published var listening = false
@@ -105,7 +106,7 @@ struct Proposal {
         idle?.cancel(); takeover = false
         disarm()
         let token = session.interrupt(paused: paused)
-        work?.cancel(); work = nil; pending = nil; workflow = nil
+        work?.cancel(); work = nil; pending = nil; workflow = nil; goal = nil
         moving = false; busy = false; self.paused = paused
         overlay.clear()
         return token
@@ -185,13 +186,21 @@ struct Proposal {
         visualJob = Task {
             do {
                 try await Task.sleep(nanoseconds: 400_000_000)
+                var previous: String?
                 while !Task.isCancelled {
                     let frame = try await screen.frame()
                     try Task.checkCancellation()
-                    let result = try await Planner.observe(frame, goal: goal, model: model)
+                    let image = try await Planner.encode(frame)
+                    if image == previous {
+                        try await Task.sleep(nanoseconds: 600_000_000)
+                        continue
+                    }
+                    let images = previous.map { [$0, image] } ?? [image]
+                    let result = try await Planner.observe(images: images, goal: goal, model: model)
+                    previous = image
                     try Task.checkCancellation()
                     advice = result
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                    try await Task.sleep(nanoseconds: 600_000_000)
                 }
             } catch {
                 if !Task.isCancelled { advice = error.localizedDescription }
@@ -278,6 +287,27 @@ struct Proposal {
         clearAdvice()
         run(text)
     }
+    private func propose(_ request: String, token: Int, prior: Goal? = nil, failure: String = "") async throws {
+        guard defaults.bool(forKey: "goalSharing"), !defaults.bool(forKey: "observeOnly"),
+              let model = defaults.string(forKey: "model"), !model.isEmpty, AXIsProcessTrusted(),
+              !request.isEmpty, request.count <= 1200 else { throw Issue.goalSetup }
+        busy = true
+        status = prior == nil ? "Planning from current screen…" : "Check failed. Looking for another route…"
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+            .compactMap { $0.localizedName }.prefix(40)
+        let image = try await screen.frame(fresh: true)
+        try Task.checkCancellation()
+        let result = try await Planner.plan(frame: image, request: request, model: model,
+                                            apps: Array(apps), prior: prior, failure: failure)
+        guard session.accepts(token) else { return }
+        let bound = try Workflow(result.workflow)
+        workflow = bound
+        goal = result
+        busy = false
+        status = (prior == nil ? "Review model plan" : "Previous result unverified. Review replacement") +
+                 " · Final check in \(result.app) for \(result.expected)"
+    }
+
     func run(_ text: String, preview: Bool = false) {
         let command = Command.parse(text)
         if command == .stop { stop(); return }
@@ -291,6 +321,16 @@ struct Proposal {
         }
         let token = invalidate()
         started = Date(); elapsed = ""
+        if !preview && text.lowercased().hasPrefix("goal ") {
+            clearAdvice()
+            busy = true
+            work = Task {
+                guard session.accepts(token) else { return }
+                do { try await propose(String(text.dropFirst(5)), token: token) }
+                catch { if session.accepts(token) { busy = false; status = error.localizedDescription } }
+            }
+            return
+        }
         if text.lowercased().hasPrefix("workflow ") {
             guard !preview, !defaults.bool(forKey: "observeOnly"), AXIsProcessTrusted() else {
                 status = "Enable control and Accessibility first."
@@ -389,14 +429,22 @@ struct Proposal {
                 stop("Workflow expired")
                 return
             }
+            let approved = goal
             let token = invalidate()
             panel?.resignKey()
             started = Date(); busy = true; moving = true
             work = Task {
                 do {
-                    try await plan.run(screen: screen) { status = $0 }
-                    guard session.accepts(token) else { return }
-                    status = "Workflow checks passed"
+                    do {
+                        try await plan.run(screen: screen) { status = $0 }
+                        guard session.accepts(token) else { return }
+                        status = approved.map { "Visible twice · \($0.app) / \($0.expected)" } ?? "Workflow checks passed"
+                    } catch Issue.unverified {
+                        guard session.accepts(token), let approved, approved.attempt == 1 else { throw Issue.unverified }
+                        moving = false
+                        try await propose(approved.request, token: token, prior: approved, failure: status)
+                        guard session.accepts(token) else { return }
+                    }
                 } catch {
                     guard session.accepts(token) else { return }
                     status = error.localizedDescription

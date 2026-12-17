@@ -107,3 +107,19 @@ extension CommandsTests {
         }
     }
 }
+
+extension CommandsTests {
+    func testGoalRecovery() throws {
+        func proposal(_ text: String, _ prior: Goal? = nil) -> Goal? {
+            Goal(json: "{\"workflow\":\"\(text)\"}", request: "See result", model: "local", prior: prior)
+        }
+        let goal = try XCTUnwrap(proposal("focus Demo | click Reveal | verify Done"))
+        let next = try XCTUnwrap(proposal("focus Demo | click View | verify Done", goal))
+        XCTAssertEqual(next.attempt, 2)
+        XCTAssertNil(proposal("focus Demo | verify Done", next))
+        for invalid in ["focus Demo", "focus Demo | verify Other", "focus Other | verify Done",
+                        "focus Demo | click reveal | verify Done", "focus Demo | type bad | verify Done"] {
+            XCTAssertNil(proposal(invalid, goal))
+        }
+    }
+}

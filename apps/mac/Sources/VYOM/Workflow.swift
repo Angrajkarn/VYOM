@@ -50,19 +50,19 @@ import VyomCore
                 }
                 try check()
             case .verify(let name):
-                var verified = false
+                var consecutive = 0
                 for _ in 0..<6 {
                     try check()
                     let labels = try await screen.labels(fast: false, fresh: true)
                     try check()
                     if let label = labels.resolve(name, exactOnly: true),
                        Input.owns(CGPoint(x: label.bounds.midX, y: label.bounds.midY), pid: pid) {
-                        verified = true
-                        break
-                    }
+                        consecutive += 1
+                        if consecutive == 2 { break }
+                    } else { consecutive = 0 }
                     try await Task.sleep(nanoseconds: 150_000_000)
                 }
-                guard verified else { throw Issue.unverified }
+                guard consecutive == 2 else { throw Issue.unverified }
             case .click(let name):
                 try check()
                 let labels = try await screen.labels(fast: false, fresh: true)

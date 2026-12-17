@@ -34,6 +34,8 @@ record Step(string Verb, string Value, string Text = "")
     }
 }
 
+sealed class UnverifiedException(string message) : InvalidOperationException(message) {}
+
 static class Desktop
 {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -96,11 +98,13 @@ static class Desktop
             }
             else if (step.Verb == "verify")
             {
+                int consecutive = 0;
                 for (int n = 0; ; n++)
                 {
                     Check();
-                    if (Find(target, step.Value, true) != null) break;
-                    if (n >= 20) throw new InvalidOperationException("Label not verified");
+                    consecutive = Find(target, step.Value, true) == null ? 0 : consecutive + 1;
+                    if (consecutive >= 2) break;
+                    if (n >= 20) throw new UnverifiedException($"Step {i+1} did not confirm {step.Value}");
                     await Task.Delay(100, token);
                 }
                 Check();

@@ -14,6 +14,7 @@ final class Panel: NSPanel {
     @AppStorage("keepFocus") var keepFocus = true
     @AppStorage("observeOnly") var observeOnly = false
     @AppStorage("autoReady") var autoReady = false
+    @AppStorage("goalSharing") var goalSharing = false
     @AppStorage("visualAdvice") var visualAdvice = false
     @AppStorage("planner") var planner = false
     @AppStorage("context") var context = false
@@ -43,7 +44,7 @@ final class Panel: NSPanel {
                 preferences
             } else {
                 HStack(spacing: 8) {
-                    TextField("Type a request", text: $controller.input)
+                    TextField("Type a request or goal …", text: $controller.input)
                         .textFieldStyle(.plain).focused($focused).onSubmit { controller.submit() }
                     Button { controller.toggleVoice() } label: {
                         Image(systemName: controller.listening ? "waveform" : "mic")
@@ -70,7 +71,7 @@ final class Panel: NSPanel {
                 }
                 Text(controller.status).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let request = controller.workflow?.request ?? controller.pending?.text {
-                    ScrollView { Text(request).font(.body.monospaced()).textSelection(.enabled)
+                    ScrollView { Text((controller.goal.map { "Goal · \($0.request)\n" } ?? "") + request).font(.body.monospaced()).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(height: 72).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
                     HStack {
@@ -111,7 +112,8 @@ final class Panel: NSPanel {
             Divider()
             Toggle("Use local Ollama for unmatched instructions", isOn: $planner)
             Toggle("Continuously share screen and voice transcript with local Ollama", isOn: $visualAdvice)
-            if planner || visualAdvice {
+            Toggle("Share screen and app names with local Ollama for goal requests", isOn: $goalSharing)
+            if planner || visualAdvice || goalSharing {
                 TextField("Installed local model name", text: $model)
             }
             if planner {
