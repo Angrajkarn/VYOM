@@ -7,6 +7,8 @@ import Vision
 import VyomCore
 
 enum Issue: String, LocalizedError {
+    case workflow = "Use workflow focus APP | click LABEL | verify NEW LABEL. Maximum 12 steps."
+    case unverified = "Expected outcome was not verified. Remaining steps cancelled."
     case display = "Allow Screen Recording and check the primary display."
     case voice = "Allow microphone and speech recognition. Install on-device dictation for your language."
     case model = "The local model did not return a valid action. Check Ollama and the selected model."

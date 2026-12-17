@@ -85,3 +85,15 @@ extension CommandsTests {
         }
     }
 }
+
+extension CommandsTests {
+    func testWorkflow() {
+        XCTAssertEqual(WorkflowStep.parse("focus Notes | click Format | verify Font | focus Mail"),
+                       [.focus("Notes"), .click("Format"), .verify("Font"), .focus("Mail")])
+        for invalid in ["click File", "focus X | click Go", "focus X | click OK | focus Y",
+                        "focus A | type secret", "focus A\nclick X", "focus A | verify ",
+                        Array(repeating: "focus A", count: 13).joined(separator: " | ")] {
+            XCTAssertNil(WorkflowStep.parse(invalid))
+        }
+    }
+}

@@ -14,6 +14,7 @@ struct Proposal {
 @MainActor final class Controller: ObservableObject {
     @Published var input = ""
     @Published var status = "Try “highlight Settings” or “annotate Hello”"
+    @Published var workflow: Workflow?
     @Published var pending: Proposal?
     @Published var listening = false
     @Published var transcript = ""
@@ -37,6 +38,9 @@ struct Proposal {
     private var work: Task<Void, Never>?
     private var speechTimer: Task<Void, Never>?
     private var voiceJob: Task<Void, Never>?
+    @Published var advice = ""
+    private var visualJob: Task<Void, Never>?
+    private var visualGoal = ""
     private var streamReady = false
     private var voiceEpoch = 0
     private var moving = false
@@ -91,7 +95,7 @@ struct Proposal {
                 }
             }
         }
-        else if pending != nil && !local && event.type != .mouseMoved {
+        else if (pending != nil || workflow != nil) && !local && event.type != .mouseMoved {
             invalidate()
             status = "Control returned to you · request a new action"
         }
@@ -101,7 +105,7 @@ struct Proposal {
         idle?.cancel(); takeover = false
         disarm()
         let token = session.interrupt(paused: paused)
-        work?.cancel(); work = nil; pending = nil
+        work?.cancel(); work = nil; pending = nil; workflow = nil
         moving = false; busy = false; self.paused = paused
         overlay.clear()
         return token
@@ -109,6 +113,7 @@ struct Proposal {
     func pause() {
         invalidate(paused: true)
         screen.clearRecent()
+        clearAdvice()
         status = "Paused. Resume with a new request."
     }
     func stop(_ message: String = "Stopped") {
@@ -144,7 +149,7 @@ struct Proposal {
     }
     func toggleScroll() {
         if permit != nil { disarm(); return }
-        guard listening, !busy, !paused, pending == nil, AXIsProcessTrusted(),
+        guard listening, !busy, !paused, workflow == nil, pending == nil, AXIsProcessTrusted(),
               !defaults.bool(forKey: "observeOnly"),
               let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid()
         else { status = "Focus a target app and allow Accessibility first."; return }
@@ -156,7 +161,7 @@ struct Proposal {
         }
     }
     private func liveScroll(_ text: String) {
-        guard let permit, !scrolled, !paused, !busy, pending == nil,
+        guard let permit, !scrolled, !paused, !busy, workflow == nil, pending == nil,
               !defaults.bool(forKey: "observeOnly"),
               let app = NSWorkspace.shared.frontmostApplication,
               let n = permit.direction(for: text, front: app.processIdentifier, now: ProcessInfo.processInfo.systemUptime),
@@ -166,7 +171,35 @@ struct Proposal {
         do { try Input.scroll(n); status = "Spoken scroll sent" }
         catch { status = error.localizedDescription }
     }
+    private func clearAdvice() {
+        visualJob?.cancel()
+        visualJob = nil
+        visualGoal = ""; advice = ""
+    }
+    private func observeGoal(_ goal: String) {
+        guard listening, streamReady, !paused, defaults.bool(forKey: "visualAdvice"),
+              let model = defaults.string(forKey: "model"), !model.isEmpty,
+              !goal.isEmpty, goal != visualGoal else { return }
+        clearAdvice()
+        visualGoal = goal
+        visualJob = Task {
+            do {
+                try await Task.sleep(nanoseconds: 400_000_000)
+                while !Task.isCancelled {
+                    let frame = try await screen.frame()
+                    try Task.checkCancellation()
+                    let result = try await Planner.observe(frame, goal: goal, model: model)
+                    try Task.checkCancellation()
+                    advice = result
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+            } catch {
+                if !Task.isCancelled { advice = error.localizedDescription }
+            }
+        }
+    }
     func endVoice() {
+        clearAdvice()
         disarm(); scrolled = false
         streamReady = false
         voiceEpoch += 1; listening = false
@@ -180,10 +213,11 @@ struct Proposal {
         let parsed = Command.parse(text)
         if parsed == .stop { stop(); return }
         if parsed == .pause { pause() }
+        if parsed != .reset && parsed != .pause { observeGoal(text) }
         if !paused && final && !scrolled { liveScroll(text) }
         if !paused && !final && text != partial {
             partial = text
-            if busy || pending != nil { invalidate(); status = "Listening for changes…" }
+            if busy || pending != nil || workflow != nil { invalidate(); status = "Listening for changes…" }
             liveScroll(text)
             // Clicks and typing remain preview-only during speech.
             if let command = parsed {
@@ -231,6 +265,7 @@ struct Proposal {
         }
     }
     func cancelAction() {
+        clearAdvice()
         retireUtterance()
         invalidate(paused: paused)
         status = "Action cancelled"
@@ -240,6 +275,7 @@ struct Proposal {
         guard !text.isEmpty else { return }
         input = ""
         retireUtterance()
+        clearAdvice()
         run(text)
     }
     func run(_ text: String, preview: Bool = false) {
@@ -255,6 +291,17 @@ struct Proposal {
         }
         let token = invalidate()
         started = Date(); elapsed = ""
+        if text.lowercased().hasPrefix("workflow ") {
+            guard !preview, !defaults.bool(forKey: "observeOnly"), AXIsProcessTrusted() else {
+                status = "Enable control and Accessibility first."
+                return
+            }
+            do {
+                workflow = try Workflow(String(text.dropFirst(9)))
+                status = "Review all steps. One approval covers the entire sequence."
+            } catch { status = error.localizedDescription }
+            return
+        }
         if command == .clear { status = "Annotations cleared"; return }
         busy = true; status = "Locating target…"
         work = Task {
@@ -337,6 +384,28 @@ struct Proposal {
         elapsed = String(format: "%.0f ms", Date().timeIntervalSince(started) * 1000)
     }
     func approve() {
+        if let plan = workflow {
+            guard !paused, ProcessInfo.processInfo.systemUptime - plan.created <= 30 else {
+                stop("Workflow expired")
+                return
+            }
+            let token = invalidate()
+            panel?.resignKey()
+            started = Date(); busy = true; moving = true
+            work = Task {
+                do {
+                    try await plan.run(screen: screen) { status = $0 }
+                    guard session.accepts(token) else { return }
+                    status = "Workflow checks passed"
+                } catch {
+                    guard session.accepts(token) else { return }
+                    status = error.localizedDescription
+                }
+                timing(); busy = false; moving = false
+                if defaults.bool(forKey: "keepFocus") { panel?.makeKeyAndOrderFront(nil) }
+            }
+            return
+        }
         guard let proposal = pending, !paused, !defaults.bool(forKey: "observeOnly") else { return }
         guard ProcessInfo.processInfo.systemUptime - proposal.created <= 30 else {
             stop("Approval expired. Request the action again.")

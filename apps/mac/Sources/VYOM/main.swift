@@ -14,6 +14,7 @@ final class Panel: NSPanel {
     @AppStorage("keepFocus") var keepFocus = true
     @AppStorage("observeOnly") var observeOnly = false
     @AppStorage("autoReady") var autoReady = false
+    @AppStorage("visualAdvice") var visualAdvice = false
     @AppStorage("planner") var planner = false
     @AppStorage("context") var context = false
     @AppStorage("model") var model = ""
@@ -55,6 +56,12 @@ final class Panel: NSPanel {
                 if controller.listening {
                     Text(controller.transcript.isEmpty ? "Listening…" : controller.transcript)
                         .foregroundStyle(.secondary).lineLimit(2)
+                    if visualAdvice {
+                        Text("Live screen + speech transcript → local model").font(.caption).foregroundStyle(.red)
+                        if !controller.advice.isEmpty {
+                            Text("Suggestion · " + controller.advice).font(.callout).lineLimit(5)
+                        }
+                    }
                     if !observeOnly {
                         Button(controller.armedApp.map { "Cancel live scroll · " + $0 } ?? "Allow one spoken scroll · 15s") {
                             controller.toggleScroll()
@@ -62,14 +69,14 @@ final class Panel: NSPanel {
                     }
                 }
                 Text(controller.status).font(.callout).fixedSize(horizontal: false, vertical: true)
-                if let pending = controller.pending {
-                    ScrollView { Text(pending.text).font(.body.monospaced()).textSelection(.enabled)
+                if let request = controller.workflow?.request ?? controller.pending?.text {
+                    ScrollView { Text(request).font(.body.monospaced()).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading) }
                         .frame(height: 72).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
                     HStack {
                         Button("Discard") { controller.cancelAction() }
                         Spacer()
-                        Button("Allow once") { controller.approve() }.buttonStyle(.borderedProminent).tint(violet)
+                        Button(controller.workflow == nil ? "Allow once" : "Run workflow") { controller.approve() }.buttonStyle(.borderedProminent).tint(violet)
                     }
                 }
                 Divider()
@@ -103,8 +110,11 @@ final class Panel: NSPanel {
             Toggle("Faster OCR and typing, shorter model responses", isOn: $fast)
             Divider()
             Toggle("Use local Ollama for unmatched instructions", isOn: $planner)
-            if planner {
+            Toggle("Continuously share screen and voice transcript with local Ollama", isOn: $visualAdvice)
+            if planner || visualAdvice {
                 TextField("Installed local model name", text: $model)
+            }
+            if planner {
                 Toggle("Share visible screen text with local Ollama", isOn: $context)
                 TextField("Custom planner instructions", text: $instructions, axis: .vertical).lineLimit(2...4)
                 Text("Use a trusted local model. Screen text can include private data.").font(.caption)
