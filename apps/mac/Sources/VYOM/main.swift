@@ -185,14 +185,14 @@ final class Panel: NSPanel {
                 print("Vision recognized Settings at the expected screen position")
                 let screen = Screen()
                 let changed = Frame(image: image, display: frame.display, size: CGSize(width: 400, height: 120), revision: nil)
-                guard let key = FrameKey(frame, fast: false), key != FrameKey(changed, fast: false),
-                      key != FrameKey(frame, fast: true) else { fatalError("Invalid frame identity") }
+                guard let key = FrameKey.prepare(frame, fast: false)?.key, key != FrameKey.prepare(changed, fast: false)?.key,
+                      key != FrameKey.prepare(frame, fast: true)?.key else { fatalError("Invalid frame identity") }
                 var samples = [[UInt64](), [UInt64]()]
                 for i in 0..<22 {
                     for path in [i % 2, 1 - i % 2] {
                         let start = DispatchTime.now().uptimeNanoseconds
                         let result = path == 0 ? (try? Screen.recognize(frame, fast: false)) : (try? screen.indexed(frame, fast: false))
-                        guard result?.resolve("Settings", exactOnly: true) == hit else { fatalError("Repeat mismatch") }
+                        guard let repeated = result?.resolve("Settings", exactOnly: true), repeated.bounds.contains(CGPoint(x: 155, y: 121)) else { fatalError("Repeat mismatch") }
                         if i >= 2 { samples[path].append(DispatchTime.now().uptimeNanoseconds - start) }
                     }
                 }

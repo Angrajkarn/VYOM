@@ -2,34 +2,31 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 
-// Never retain a screenshot for the repeat check. Restrict reuse to raw
-// 8-bit RGB captures with a named color space and no custom decode table.
+// Render into a known color space and byte layout. Vision must receive the
+// same normalized pixels as the digest, even for unnamed display profiles.
 struct FrameKey: Equatable {
     let display: CGDirectDisplayID
     let size: CGSize
-    let width, height, stride: Int
-    let format: UInt32
-    let color: String
+    let width, height: Int
     let fast: Bool
     let digest: SHA256.Digest
 
-    init?(_ frame: Frame, fast: Bool) {
-        let image = frame.image
-        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
-              image.decode == nil, image.colorSpace?.model == .rgb,
-              let name = image.colorSpace?.name, let data = image.dataProvider?.data,
-              CFDataGetLength(data) == image.bytesPerRow * image.height,
-              let base = CFDataGetBytePtr(data) else { return nil }
-        display = frame.display
-        size = frame.size
-        width = image.width
-        height = image.height
-        stride = image.bytesPerRow
-        format = image.bitmapInfo.rawValue
-        color = name as String
-        self.fast = fast
+    static func prepare(_ frame: Frame, fast: Bool) -> (key: FrameKey, normalized: Frame)? {
+        let width = frame.image.width, height = frame.image.height
+        let stride = width * 4
+        guard let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height,
+                                      bitsPerComponent: 8, bytesPerRow: stride, space: rgb,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let bytes = context.data else { return nil }
+        context.setBlendMode(.copy)
+        context.draw(frame.image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return nil }
         var hash = SHA256()
-        hash.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: CFDataGetLength(data)))
-        digest = hash.finalize()
+        hash.update(bufferPointer: UnsafeRawBufferPointer(start: bytes, count: stride * height))
+        let key = FrameKey(display: frame.display, size: frame.size, width: width, height: height,
+                           fast: fast, digest: hash.finalize())
+        let normalized = Frame(image: image, display: frame.display, size: frame.size, revision: frame.revision)
+        return (key, normalized)
     }
 }

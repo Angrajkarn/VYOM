@@ -136,7 +136,7 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
         let ticket = queue.sync { cacheGeneration }
         try Task.checkCancellation()
         guard frame.display == CGMainDisplayID() else { throw Issue.changed }
-        guard let key = FrameKey(frame, fast: fast) else {
+        guard let (key, normalized) = FrameKey.prepare(frame, fast: fast) else {
             return try Self.recognize(frame, fast: fast)
         }
         if let hit = queue.sync(execute: { () -> LabelIndex? in
@@ -147,7 +147,7 @@ final class Screen: NSObject, SCStreamOutput, SCStreamDelegate {
             guard frame.display == CGMainDisplayID() else { throw Issue.changed }
             return hit
         }
-        let index = try Self.recognize(frame, fast: fast)
+        let index = try Self.recognize(normalized, fast: fast)
         queue.sync {
             guard ticket == cacheGeneration, !Task.isCancelled else { return }
             let expiry = DispatchTime.now() + .seconds(3)
