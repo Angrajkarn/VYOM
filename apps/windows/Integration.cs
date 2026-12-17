@@ -53,7 +53,16 @@ static class Integration
                 var actions = Desktop.Bind(Step.Parse(retry.Workflow));
                 await Desktop.Run(actions, token);
                 await Desktop.Run(Desktop.Bind(steps), token);
-                try { await Desktop.Run(actions, token); }
+                // The first click renamed Reveal to Verified. Test the missing
+                // search target separately from the stale click precondition.
+                try
+                {
+                    await Desktop.Run(actions, token);
+                    throw new Exception("Missing seek target incorrectly accepted");
+                }
+                catch (UnverifiedException e) when (e.Message == "Cannot scroll to Reveal") {}
+                var stale = Desktop.Bind(Step.Parse(target + " | click Reveal | verify Verified"));
+                try { await Desktop.Run(stale, token); }
                 catch (InvalidOperationException e) when (e.Message == "Expected result already visible") { return; }
                 throw new Exception("Existing result incorrectly accepted");
             }, token).GetAwaiter().GetResult();

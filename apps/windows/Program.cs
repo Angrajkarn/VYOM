@@ -181,7 +181,7 @@ sealed partial class Panel : Form
         catch (Exception e) { Halt(e.Message); }
     }
 
-    static string Capture()
+    static string CaptureScreen()
     {
         var rect = Screen.PrimaryScreen.Bounds;
         using var image = new Bitmap(rect.Width, rect.Height);
@@ -224,7 +224,7 @@ sealed partial class Panel : Form
                 var goal = command.Text;
                 if (goal.Trim().Length > 0)
                 {
-                    var image = await Task.Run(Capture, token);
+                    var image = await Task.Run(CaptureScreen, token);
                     token.ThrowIfCancellationRequested();
                     if (goal != previousGoal) previous = null;
                     if (image == previous)

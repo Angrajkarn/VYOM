@@ -78,7 +78,7 @@ sealed partial class Panel
         plan.Clear();
         model.Enabled = voice.Enabled = review.Enabled = command.Enabled = visual.Enabled = false;
         var titles = await Task.Run(Goal.Titles, token);
-        var image = await Task.Run(Capture, token);
+        var image = await Task.Run(CaptureScreen, token);
         var context = JsonSerializer.Serialize(new { request, titles, previous = prior?.Workflow, failure });
         var body = new { model = name, format = "json", stream = false, options = new { num_predict = 500, temperature = 0 },
             messages = new object[] {
