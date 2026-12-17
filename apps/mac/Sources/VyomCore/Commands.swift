@@ -118,3 +118,19 @@ public struct LabelIndex {
         return candidate
     }
 }
+
+// A one-shot opt-in is bound to a process and expires on a monotonic clock.
+public struct ScrollPermit {
+    private let pid: Int32
+    private let expiry: TimeInterval
+    public init(pid: Int32, now: TimeInterval) { self.pid = pid; expiry = now + 15 }
+
+    public func direction(for text: String, front: Int32, now: TimeInterval) -> Int? {
+        guard front == pid, now < expiry else { return nil }
+        switch text.lowercased() {
+        case "scroll down": return -6
+        case "scroll up": return 6
+        default: return nil
+        }
+    }
+}

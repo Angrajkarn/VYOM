@@ -58,3 +58,15 @@ extension CommandsTests {
         XCTAssertNil(LabelIndex([a,a]).resolve("save"))
     }
 }
+
+extension CommandsTests {
+    func testVoiceScope() {
+        let permit = ScrollPermit(pid: 42, now: 1)
+        XCTAssertEqual(permit.direction(for: "Scroll up", front: 42, now: 2), 6)
+        XCTAssertNil(permit.direction(for: "scroll down", front: 42, now: 16))
+        XCTAssertNil(permit.direction(for: "scroll down", front: 43, now: 3))
+        for instruction in ["click Delete", "type X", "focus Finder", "scroll up 20", "don't scroll up"] {
+            XCTAssertNil(permit.direction(for: instruction, front: 42, now: 3))
+        }
+    }
+}

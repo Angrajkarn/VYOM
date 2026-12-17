@@ -13,6 +13,7 @@ final class Panel: NSPanel {
     @AppStorage("fast") var fast = false
     @AppStorage("keepFocus") var keepFocus = true
     @AppStorage("observeOnly") var observeOnly = false
+    @AppStorage("autoReady") var autoReady = false
     @AppStorage("planner") var planner = false
     @AppStorage("context") var context = false
     @AppStorage("model") var model = ""
@@ -54,6 +55,11 @@ final class Panel: NSPanel {
                 if controller.listening {
                     Text(controller.transcript.isEmpty ? "Listening…" : controller.transcript)
                         .foregroundStyle(.secondary).lineLimit(2)
+                    if !observeOnly {
+                        Button(controller.armedApp.map { "Cancel live scroll · " + $0 } ?? "Allow one spoken scroll · 15s") {
+                            controller.toggleScroll()
+                        }.help("Point inside the active app, then say scroll up or scroll down")
+                    }
                 }
                 Text(controller.status).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let pending = controller.pending {
@@ -86,6 +92,7 @@ final class Panel: NSPanel {
     @ViewBuilder private var preferences: some View {
         Group {
             Toggle("Observe only · never send input", isOn: $observeOnly)
+            Toggle("Ready for new requests after takeover", isOn: $autoReady)
             Toggle("Keep focus in VYOM after an action", isOn: $keepFocus)
             Picker("Pointer speed", selection: $speed) {
                 Text("Slow").tag(1); Text("Normal").tag(0); Text("Fast").tag(2)

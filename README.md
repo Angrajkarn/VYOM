@@ -1,8 +1,14 @@
 # VYOM
 
+**[Native Mac companion](apps/mac/README.md)** · [Mac builds](https://github.com/Angrajkarn/VYOM/actions/workflows/mac.yml) · [Web workspace](#start)
+
+On macOS 14 or later, build the independent menu bar app with `apps/mac/build.sh` and launch `open apps/mac/dist/VYOM.app`. It supports typed and on-device voice requests, primary-screen text recognition, annotations, reviewed input and interruption. This is an ad hoc signed development build. See the Mac guide for permission and testing limits.
+
+## Web workspace
+
 A local execution workspace for verified workflows, source research and approved desktop previews. Turn a short objective into a dependency graph, inspect the steps, run them against your data and download individual results. No model or paid account is required for built-in operations.
 
-**Status — early implementation.** Completion means every selected operation passed its verifier. It does not certify that a free-form objective was fully understood. Review the graph before relying on a result. Optional operator and viewer roles share one workspace. Desktop automation is limited to a disposable Linux editor. Arbitrary shell, outbound messaging and transaction tools are unavailable.
+**Status — early implementation.** Completion means every selected operation passed its verifier. It does not certify that a free-form objective was fully understood. Review the graph before relying on a result. Optional operator and viewer roles share one workspace. The web workspace desktop tool is limited to a disposable Linux editor. The separate Mac app can interact with foreground Mac applications with permission. Arbitrary shell, outbound messaging and transaction tools are unavailable.
 
 [Original brief and remaining work](docs/coverage.md) · [Configuration and examples](docs/configuration.md) · [Validation record](docs/verification.md)
 

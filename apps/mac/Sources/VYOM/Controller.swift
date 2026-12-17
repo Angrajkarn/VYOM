@@ -34,6 +34,12 @@ struct Proposal {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var partial = ""
+    @Published private(set) var armedApp: String?
+    private var permit: ScrollPermit?
+    private var permitTimer: Task<Void, Never>?
+    private var scrolled = false
+    private var idle: Task<Void, Never>?
+    private var takeover = false
     private var started = Date()
     private var defaults: UserDefaults { .standard }
     private var fast: Bool { defaults.bool(forKey: "fast") }
@@ -63,7 +69,19 @@ struct Proposal {
             panel?.makeKeyAndOrderFront(nil)
             return
         }
-        if moving || (!local && busy && event.type != .mouseMoved) { pause() }
+        if !local && permit != nil && event.type != .mouseMoved { disarm() }
+        if takeover || moving || (!local && busy && event.type != .mouseMoved) {
+            pause()
+            if defaults.bool(forKey: "autoReady") {
+                takeover = true
+                idle = Task {
+                    do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { return }
+                    guard takeover else { return }
+                    invalidate()
+                    status = "Ready for a new request · previous action cancelled"
+                }
+            }
+        }
         else if pending != nil && !local && event.type != .mouseMoved {
             invalidate()
             status = "Control returned to you · request a new action"
@@ -71,6 +89,8 @@ struct Proposal {
     }
 
     @discardableResult private func invalidate(paused: Bool = false) -> Int {
+        idle?.cancel(); takeover = false
+        disarm()
         let token = session.interrupt(paused: paused)
         work?.cancel(); work = nil; pending = nil
         moving = false; busy = false; self.paused = paused
@@ -107,7 +127,36 @@ struct Proposal {
             }
         }
     }
+    private func disarm() {
+        permitTimer?.cancel()
+        armedApp = nil; permit = nil
+    }
+    func toggleScroll() {
+        if permit != nil { disarm(); return }
+        guard listening, !busy, !paused, pending == nil, AXIsProcessTrusted(),
+              !defaults.bool(forKey: "observeOnly"),
+              let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid()
+        else { status = "Focus a target app and allow Accessibility first."; return }
+        permit = ScrollPermit(pid: front.processIdentifier, now: ProcessInfo.processInfo.systemUptime)
+        armedApp = front.localizedName ?? "current app"
+        permitTimer = Task {
+            do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
+            disarm()
+        }
+    }
+    private func liveScroll(_ text: String) {
+        guard let permit, !scrolled, !paused, !busy, pending == nil,
+              !defaults.bool(forKey: "observeOnly"),
+              let app = NSWorkspace.shared.frontmostApplication,
+              let n = permit.direction(for: text, front: app.processIdentifier, now: ProcessInfo.processInfo.systemUptime),
+              let cursor = CGEvent(source: nil)?.location, Input.owns(cursor, pid: app.processIdentifier) else { return }
+        disarm()
+        scrolled = true
+        do { try Input.scroll(n); status = "Spoken scroll sent" }
+        catch { status = error.localizedDescription }
+    }
     func endVoice() {
+        disarm(); scrolled = false
         voiceEpoch += 1; listening = false
         voiceJob?.cancel(); speechTimer?.cancel()
         voice.stop(); screen.stop()
@@ -118,10 +167,12 @@ struct Proposal {
         transcript = text
         if Command.parse(text) == .stop { stop(); return }
         if Command.parse(text) == .pause { pause() }
+        if !paused && final && !scrolled { liveScroll(text) }
         if !paused && !final && text != partial {
             partial = text
             if moving { invalidate(); status = "Listening for changes…" }
-            // Preview the target as the user speaks. Partial transcripts never dispatch input.
+            liveScroll(text)
+            // Clicks and typing remain preview-only during speech.
             if let command = Command.parse(text) {
                 switch command {
                 case .highlight(let label), .click(let label), .point(let label):
@@ -139,7 +190,9 @@ struct Proposal {
             guard listening, epoch == voiceEpoch else { return }
             voice.stop()
             partial = ""; transcript = ""
-            if !text.isEmpty { run(text) }
+            let consumed = scrolled
+            scrolled = false
+            if !text.isEmpty && !consumed { run(text) }
             guard listening, epoch == voiceEpoch else { return }
             do { try await voice.start() }
             catch { if listening && epoch == voiceEpoch { stop(error.localizedDescription) } }
@@ -161,7 +214,7 @@ struct Proposal {
         if command == .reset { reset(); return }
         guard !paused else { return }
         if command == .repeatLast {
-            if let old = session.last { run(old) } else { status = "No previous action" }
+            if let old = session.last { run(old) } else { invalidate(); status = "No previous action" }
             return
         }
         let token = invalidate()
