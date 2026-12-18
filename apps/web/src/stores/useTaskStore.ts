@@ -17,6 +17,11 @@ interface TaskState {
   // Tools
   toolManifests: Record<string, any>
 
+  // VYOM State
+  vyomEnabled: boolean
+  vyomMinimized: boolean
+  vyomExpanded: boolean
+
   // Actions
   setCurrentTask: (task: Task | null) => void
   setCurrentPlan: (plan: ExecutionPlan | null) => void
@@ -29,6 +34,14 @@ interface TaskState {
   updateWorkflow: (workflowId: string, updates: Partial<WorkflowDefinition>) => void
   removeWorkflow: (workflowId: string) => void
   setToolManifests: (manifests: Record<string, any>) => void
+
+  // VYOM Actions
+  setVyomEnabled: (enabled: boolean) => void
+  setVyomMinimized: (minimized: boolean) => void
+  setVyomExpanded: (expanded: boolean) => void
+  toggleVyom: () => void
+  toggleVyomMinimized: () => void
+  toggleVyomExpanded: () => void
 }
 
 export const useTaskStore = create<TaskState>()(
@@ -88,6 +101,14 @@ export const useTaskStore = create<TaskState>()(
         })),
 
       setToolManifests: (manifests) => set({ toolManifests: manifests }),
+
+      // VYOM Actions
+      setVyomEnabled: (enabled) => set({ vyomEnabled: enabled }),
+      setVyomMinimized: (minimized) => set({ vyomMinimized: minimized }),
+      setVyomExpanded: (expanded) => set({ vyomExpanded: expanded }),
+      toggleVyom: () => set((state) => ({ vyomEnabled: !state.vyomEnabled })),
+      toggleVyomMinimized: () => set((state) => ({ vyomMinimized: !state.vyomMinimized })),
+      toggleVyomExpanded: () => set((state) => ({ vyomExpanded: !state.vyomExpanded })),
     }),
     { name: 'vyom-task-store' }
   )
