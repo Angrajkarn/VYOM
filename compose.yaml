@@ -1,18 +1,105 @@
+version: '3.8'
+
 services:
-  vyom:
-    build: .
+  # Backend API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vyom-api
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
+    environment:
+      - VYOM_DB=/data/vyom.db
+      - VYOM_LOG_LEVEL=INFO
+      # Model providers (configure as needed)
+      # - VYOM_OPENAI_URL=https://api.openai.com/v1
+      # - VYOM_OPENAI_KEY=${OPENAI_API_KEY}
+      # - VYOM_OPENAI_MODEL=gpt-4o-mini
+      # - VYOM_ANTHROPIC_URL=https://api.anthropic.com
+      # - VYOM_ANTHROPIC_KEY=${ANTHROPIC_API_KEY}
+      # - VYOM_ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
+      # - VYOM_OLLAMA_URL=http://host.docker.internal:11434
+      # - VYOM_OLLAMA_MODEL=llama3.1:8b
+      # - VYOM_GEMINI_URL=https://generativelanguage.googleapis.com
+      # - VYOM_GEMINI_KEY=${GEMINI_API_KEY}
+      # - VYOM_GEMINI_MODEL=gemini-1.5-flash
+      # Connector credentials (mount files or use env)
+      # - GMAIL_CREDENTIALS_FILE=/config/credentials.json
+      # - GMAIL_TOKEN_FILE=/config/token_gmail.json
+      # - DRIVE_CREDENTIALS_FILE=/config/credentials.json
+      # - DRIVE_TOKEN_FILE=/config/token_drive.json
+      # - CALENDAR_CREDENTIALS_FILE=/config/credentials.json
+      # - CALENDAR_TOKEN_FILE=/config/token_calendar.json
+      # - GITHUB_TOKEN=${GITHUB_TOKEN}
     volumes:
-      - state:/data
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 1g
-    pids_limit: 128
+      - vyom-data:/data
+      - vyom-logs:/logs
+      - ./config:/config:ro
+      - ./config/credentials.json:/config/credentials.json:ro
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Frontend (Next.js)
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: vyom-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://api:8080
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # Redis for caching/sessions
+  redis:
+    image: redis:7-alpine
+    container_name: vyom-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - vyom-redis:/data
+    restart: unless-stopped
+
+  # PostgreSQL (optional, for production)
+  # postgres:
+  #   image: postgres:16-alpine
+  #   container_name: vyom-postgres
+  #   environment:
+  #     - POSTGRES_DB=vyom
+  #     - POSTGRES_USER=vyom
+  #     - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+  #   volumes:
+  #     - vyom-postgres:/var/lib/postgresql/data
+  #   ports:
+  #     - "5432:5432"
+  #   restart: unless-stopped
+
+  # Temporal for durable workflows (optional)
+  # temporal:
+  #   image: temporalio/auto-setup:1.24
+  #   container_name: vyom-temporal
+  #   environment:
+  #     - DB=sqlite
+  #     - DB_FILENAME=/data/temporal.db
+  #   ports:
+  #     - "7233:7233"
+  #     - "8233:8233"
+  #   volumes:
+  #     - vyom-temporal:/data
+  #   restart: unless-stopped
+
 volumes:
-  state:
+  vyom-data:
+  vyom-logs:
+  vyom-redis:
+  # vyom-postgres:
+  # vyom-temporal:

@@ -1,0 +1,124 @@
+site_name: VYOM Documentation
+site_description: Autonomous Agent Operating System Documentation
+site_author: VYOM Team
+site_url: https://github.com/Angrajkarn/VYOM
+repo_url: https://github.com/Angrajkarn/VYOM
+repo_name: VYOM
+
+theme:
+  name: material
+  language: en
+  palette:
+    - scheme: default
+      primary: deep purple
+      accent: purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: deep purple
+      accent: purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+
+plugins:
+  - search
+  - mermaid2
+
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - admonition
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting-started/installation.md
+      - Quick Start: getting-started/quickstart.md
+      - Configuration: getting-started/configuration.md
+      - Docker Deployment: getting-started/docker.md
+  - Architecture:
+      - Overview: architecture/overview.md
+      - Core Runtime: architecture/core-runtime.md
+      - Browser Engine: architecture/browser-engine.md
+      - Computer Engine: architecture/computer-engine.md
+      - Planner & Router: architecture/planner-router.md
+      - Memory System: architecture/memory.md
+      - Scheduler: architecture/scheduler.md
+      - Security: architecture/security.md
+  - Connectors:
+      - Overview: connectors/overview.md
+      - Gmail: connectors/gmail.md
+      - GitHub: connectors/github.md
+      - Google Drive: connectors/drive.md
+      - Google Calendar: connectors/calendar.md
+  - Frontend:
+      - Overview: frontend/overview.md
+      - Workspace: frontend/workspace.md
+      - Workflow Builder: frontend/workflow-builder.md
+      - Components: frontend/components.md
+  - Plugin Development:
+      - Overview: plugins/overview.md
+      - Creating Tools: plugins/creating-tools.md
+      - Creating Connectors: plugins/creating-connectors.md
+      - Manifest: plugins/manifest.md
+      - Sandbox: plugins/sandbox.md
+  - Security:
+      - Overview: security/overview.md
+      - Prompt Injection: security/prompt-injection.md
+      - Audit Logging: security/audit-logging.md
+      - Sandbox: security/sandbox.md
+      - Secrets: security/secrets.md
+  - Scheduling:
+      - Overview: scheduling/overview.md
+      - Cron Schedules: scheduling/cron.md
+      - Event Bus: scheduling/event-bus.md
+      - Webhooks: scheduling/webhooks.md
+  - API Reference:
+      - Core Types: api/core-types.md
+      - Planner: api/planner.md
+      - Router: api/router.md
+      - Browser Engine: api/browser-engine.md
+      - Memory: api/memory.md
+      - Scheduler: api/scheduler.md
+  - Examples:
+      - Basic Tasks: examples/basic.md
+      - Web Research: examples/web-research.md
+      - File Processing: examples/file-processing.md
+      - GitHub Automation: examples/github-automation.md
+      - Calendar Management: examples/calendar.md
+  - Contributing:
+      - Development Setup: contributing/setup.md
+      - Code Style: contributing/style.md
+      - Testing: contributing/testing.md
+      - Pull Requests: contributing/pr.md
+  - Changelog: changelog.md
+  - License: license.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/Angrajkarn/VYOM
+    - icon: fontawesome/brands/docker
+      link: https://hub.docker.com/r/angrajkarn/vyom
+  analytics:
+    provider: google
+    property: G-XXXXXXXXXX

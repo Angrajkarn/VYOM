@@ -5,6 +5,7 @@ const nextConfig = {
   experimental: {
     optimizePackageImports: ['lucide-react', 'reactflow'],
   },
+  output: 'standalone',
   webpack: (config, { isServer }) => {
     if (!isServer) {
       config.resolve.fallback = {
