@@ -2,7 +2,7 @@
 
 from .manifest import PluginManifest, ToolSpec, ConnectorSpec, Permission, PluginConfig
 from .registry import PluginRegistry, create_registry
-from .sandbox import PluginSandbox, create_sandbox
+from .sandbox import Sandbox, create_sandbox
 from .base import BasePlugin, BaseTool, BaseConnector
 
 __all__ = [
@@ -13,7 +13,7 @@ __all__ = [
     "PluginConfig",
     "PluginRegistry",
     "create_registry",
-    "PluginSandbox",
+    "Sandbox",
     "create_sandbox",
     "BasePlugin",
     "BaseTool",

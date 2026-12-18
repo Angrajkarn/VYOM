@@ -1,4 +1,4 @@
-"""Plugin sandbox for secure execution."""
+"""Plugin Sandbox - Secure execution environment for plugins."""
 
 from __future__ import annotations
 
@@ -15,8 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Callable, Awaitable
 
-from .manifest import PluginConfig, Permission
-from .base import BaseTool, ToolResult
+from .guard import SecurityPolicy, Permission
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +35,7 @@ class SandboxConfig:
     allowed_paths: List[str] = field(default_factory=list)
     blocked_paths: List[str] = field(default_factory=list)
     python_path: str = sys.executable
+    enable_seccomp: bool = False  # Linux only
 
 
 class SandboxError(Exception):
