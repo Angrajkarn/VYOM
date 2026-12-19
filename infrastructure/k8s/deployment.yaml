@@ -1,0 +1,835 @@
+# VYOM Kubernetes Deployment
+# Apply with: kubectl apply -f infrastructure/k8s/deployment.yaml
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vyom
+  labels:
+    name: vyom
+    environment: production
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vyom-config
+  namespace: vyom
+data:
+  VYOM_LOG_LEVEL: "INFO"
+  VYOM_DEFAULT_MODE: "balanced"
+  VYOM_DB: "postgresql://postgres:password@postgres:5432/vyom"
+  VYOM_REDIS_URL: "redis://redis:6379/0"
+  VYOM_CELERY_BROKER: "redis://redis:6379/0"
+  VYOM_CELERY_RESULT_BACKEND: "redis://redis:6379/1"
+  VYOM_DEFAULT_MODE: "balanced"
+  VYOM_LOG_LEVEL: "INFO"
+  VYOM_MAX_CONCURRENT: "5"
+  VYOM_WORKER_CONCURRENCY: "4"
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vyom-secrets
+  namespace: vyom
+type: Opaque
+stringData:
+  VYOM_OPENAI_KEY: ""
+  VYOM_ANTHROPIC_KEY: ""
+  VYOM_GEMINI_KEY: ""
+  VYOM_OPENAI_URL: "https://api.openai.com/v1"
+  VYOM_ANTHROPIC_URL: "https://api.anthropic.com"
+  VYOM_GEMINI_URL: "https://generativelanguage.googleapis.com"
+  VYOM_OPENAI_MODEL: "gpt-4o-mini"
+  VYOM_ANTHROPIC_MODEL: "claude-3-5-sonnet-20241022"
+  VYOM_GEMINI_MODEL: "gemini-1.5-flash"
+  VYOM_OLLAMA_URL: "http://ollama:11434"
+  VYOM_OLLAMA_MODEL: "llama3.1:8b"
+  GITHUB_TOKEN: ""
+  POSTGRES_PASSWORD: "changeme"
+  ENCRYPTION_KEY: ""
+  VYOM_AUDIT_LOG_PATH: "/var/log/vyom/audit.log"
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vyom-data
+  namespace: vyom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vyom-logs
+  namespace: vyom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vyom-postgres
+  namespace: vyom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vyom-api
+  namespace: vyom
+  labels:
+    app: vyom-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: vyom-api
+  template:
+    metadata:
+      labels:
+        app: vyom-api
+    spec:
+      serviceAccountName: vyom-api
+      containers:
+      - name: api
+        image: vyom/api:latest
+        ports:
+        - containerPort: 8080
+          name: http
+        envFrom:
+        - configMapRef:
+            name: vyom-config
+        - secretRef:
+            name: vyom-secrets
+        env:
+        - name: PYTHONPATH
+          value: "/app"
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: data
+          mountPath: /app/data
+        - name: logs
+          mountPath: /app/logs
+        - name: config
+          mountPath: /app/config
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: vyom-data
+      - name: logs
+        persistentVolumeClaim:
+          claimName: vyom-logs
+      - name: config
+        configMap:
+          name: vyom-config
+      serviceAccountName: vyom-api
+  replicas: 3
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vyom-web
+  namespace: vyom
+  labels:
+    app: vyom-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vyom-web
+  template:
+    metadata:
+      labels:
+        app: vyom-web
+    spec:
+      containers:
+      - name: web
+        image: vyom/web:latest
+        ports:
+        - containerPort: 3000
+        env:
+        - name: NEXT_PUBLIC_API_URL
+          value: "http://vyom-api:8080"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+        - name: nextjs-cache
+          mountPath: /app/.next
+      volumes:
+      - name: nextjs-cache
+        emptyDir: {}
+  replicas: 2
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vyom-worker
+  namespace: vyom
+  labels:
+    app: vyom-worker
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: vyom-worker
+  template:
+    metadata:
+      labels:
+        app: vyom-worker
+    spec:
+      containers:
+      - name: worker
+        image: vyom/worker:latest
+        env:
+        - name: VYOM_CELERY_BROKER
+          value: "redis://redis:6379/0"
+        - name: VYOM_CELERY_RESULT_BACKEND
+          value: "redis://redis:6379/1"
+        - name: VYOM_CELERY_CONCURRENCY
+          value: "4"
+        - name: VYOM_LOG_LEVEL
+          value: "INFO"
+        - name: PYTHONPATH
+          value: "/app"
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "1000m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+        volumeMounts:
+        - name: data
+          mountPath: /app/data
+        - name: config
+          mountPath: /app/config
+        envFrom:
+        - configMapRef:
+            name: vyom-config
+        - secretRef:
+            name: vyom-secrets
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: vyom-data
+      - name: config
+        configMap:
+          name: vyom-config
+      serviceAccountName: vyom-worker
+  replicas: 3
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vyom-scheduler
+  namespace: vyom
+  labels:
+    app: vyom-scheduler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vyom-scheduler
+  template:
+    metadata:
+      labels:
+        app: vyom-scheduler
+    spec:
+      containers:
+      - name: scheduler
+        image: vyom/scheduler:latest
+        env:
+        - name: VYOM_CELERY_BROKER
+          value: "redis://redis:6379/0"
+        - name: VYOM_CELERY_RESULT_BACKEND
+          value: "redis://redis:6379/1"
+        - name: VYOM_LOG_LEVEL
+          value: "INFO"
+        - name: VYOM_SCHEDULER_POLICY
+          value: "hybrid"
+        - name: VYOM_MAX_WORKERS
+          value: "20"
+        - name: VYOM_MIN_WORKERS
+          value: "1"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      serviceAccountName: vyom-scheduler
+  replicas: 1
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vyom-api
+  namespace: vyom
+spec:
+  selector:
+    app: vyom-api
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vyom-web
+  namespace: vyom
+spec:
+  selector:
+    app: vyom-web
+  ports:
+  - port: 3000
+    targetPort: 3000
+    name: http
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: vyom
+spec:
+  selector:
+    app: redis
+  ports:
+  - port: 6379
+    targetPort: 6379
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: vyom
+  labels:
+    app: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        emptyDir: {}
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: vyom
+  labels:
+    app: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        env:
+        - name: POSTGRES_DB
+          value: vyom
+        - name: POSTGRES_USER
+          value: vyom
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: vyom-secrets
+              key: POSTGRES_PASSWORD
+        ports:
+        - containerPort: 5432
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        livenessProbe:
+          exec:
+            command: ["pg_isready", "-U", "vyom"]
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command: ["pg_isready", "-U", "vyom"]
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: vyom-postgres
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: vyom
+spec:
+  selector:
+    app: postgres
+  ports:
+  - port: 5432
+    targetPort: 5432
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vyom-scheduler
+  namespace: vyom
+spec:
+  selector:
+    app: vyom-scheduler
+  ports:
+  - port: 8080
+    targetPort: 8080
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vyom-api
+  namespace: vyom
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vyom-worker
+  namespace: vyom
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vyom-scheduler
+  namespace: vyom
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vyom-api
+  namespace: vyom
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "configmaps", "secrets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vyom-api-binding
+  namespace: vyom
+subjects:
+- kind: ServiceAccount
+  name: vyom-api
+  namespace: vyom
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vyom-api
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vyom-worker
+  namespace: vyom
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vyom-worker-binding
+  namespace: vyom
+subjects:
+- kind: ServiceAccount
+  name: vyom-worker
+  namespace: vyom
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vyom-worker
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vyom-scheduler
+  namespace: vyom
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log", "configmaps", "secrets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets", "statefulsets"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs", "cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vyom-scheduler-binding
+  namespace: vyom
+subjects:
+- kind: ServiceAccount
+  name: vyom-scheduler
+  namespace: vyom
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: vyom-scheduler
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vyom-worker
+  namespace: vyom
+spec:
+  selector:
+    app: vyom-worker
+  ports:
+  - port: 8080
+    targetPort: 8080
+  clusterIP: None
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vyom-worker-config
+  namespace: vyom
+data:
+  VYOM_CELERY_CONCURRENCY: "4"
+  VYOM_CELERY_PREFETCH: "1"
+  VYOM_WORKER_QUEUES: "critical,high,normal,low,batch"
+  VYOM_WORKER_PREFETCH: "1"
+  VYOM_TASK_TIME_LIMIT: "3600"
+  VYOM_TASK_SOFT_TIME_LIMIT: "3000"
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vyom-scheduler-config
+  namespace: vyom
+data:
+  VYOM_SCHEDULER_POLICY: "hybrid"
+  VYOM_MIN_WORKERS: "1"
+  VYOM_MAX_WORKERS: "20"
+  VYOM_SCALE_UP_THRESHOLD: "0.8"
+  VYOM_SCALE_DOWN_THRESHOLD: "0.3"
+  VYOM_COOLDOWN_SECONDS: "300"
+  VYOM_EVALUATION_INTERVAL: "30"
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vyom-api-config
+  namespace: vyom
+data:
+  VYOM_DEFAULT_MODE: "balanced"
+  VYOM_MAX_CONCURRENT: "5"
+  VYOM_LOG_LEVEL: "INFO"
+  VYOM_DB_POOL_SIZE: "20"
+  VYOM_DB_MAX_OVERFLOW: "10"
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vyom-ingress
+  namespace: vyom
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/rate-limit-window: "1m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+spec:
+  tls:
+  - hosts:
+    - api.yourdomain.com
+    - app.yourdomain.com
+    secretName: vyom-tls
+  rules:
+  - host: api.yourdomain.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: vyom-api
+            port:
+              number: 8080
+  - host: app.yourdomain.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: vyom-web
+            port:
+              number: 3000
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vyom-tls
+  namespace: vyom
+type: kubernetes.io/tls
+data:
+  tls.crt: ""
+  tls.key: ""
+
+---
+apiVersion: v1
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vyom-api-hpa
+  namespace: vyom
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vyom-api
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 10
+        periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 15
+      - type: Pods
+        value: 2
+        periodSeconds: 15
+      selectPolicy: Max
+
+---
+apiVersion: v1
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vyom-worker-hpa
+  namespace: vyom
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vyom-worker
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 10
+        periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 30
+      - type: Pods
+        value: 2
+        periodSeconds: 30
+
+---
+apiVersion: v1
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vyom-scheduler-hpa
+  namespace: vyom
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vyom-scheduler
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+    scaleUp:
+      stabilizationWindowSeconds: 60
