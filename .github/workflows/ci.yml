@@ -5,18 +5,29 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: 'Run E2E tests'
+        required: false
+        default: 'false'
+      run_benchmarks:
+        description: 'Run performance benchmarks'
+        required: false
+        default: 'false'
 
 env:
   PYTHON_VERSION: "3.12"
   NODE_VERSION: "22"
 
 jobs:
-  # Lint and type check
+  # ============================================================
+  # Lint & Type Check (Fast, runs first)
+  # ============================================================
   lint:
     name: Lint & Type Check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +35,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: '**/requirements.txt'
 
       - name: Install dependencies
         run: |
@@ -40,10 +53,160 @@ jobs:
       - name: Check formatting
         run: ruff format --check .
 
-  # Backend tests
+      - name: Check for secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: main
+          head: HEAD
+
+  # ============================================================
+  # Backend Tests (Matrix: Python 3.11, 3.12)
+  # ============================================================
   test-backend:
-    name: Backend Tests
+    name: Backend Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+          cache-dependency-path: '**/requirements.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov pytest-mock pytest-benchmark
+
+      - name: Run backend tests
+        run: |
+          python -m pytest tests/ -v --cov=packages --cov-report=xml --cov-report=term-missing --cov-fail-under=80
+
+      - name: Run benchmarks
+        if: github.event.inputs.run_benchmarks == 'true'
+        run: python -m pytest tests/ -v --benchmark-only --benchmark-json=benchmark.json
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./coverage.xml
+          flags: backend
+          fail_ci_if_error: true
+
+      - name: Upload benchmark results
+        if: github.event.inputs.run_benchmarks == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmark.json
+          retention-days: 30
+
+  # ============================================================
+  # Frontend Tests (Matrix: Node 20, 22)
+  # ============================================================
+  test-frontend:
+    name: Frontend Tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./apps/web
+        run: npm ci
+
+      - name: Run linting
+        working-directory: ./apps/web
+        run: npm run lint
+
+      - name: Run type checking
+        working-directory: ./apps/web
+        run: npm run type-check
+
+      - name: Run tests
+        working-directory: ./apps/web
+        run: npm test -- --coverage
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./apps/web/coverage/lcov.info
+          flags: frontend
+          fail_ci_if_error: true
+
+  # ============================================================
+  # E2E Tests (Playwright) - Optional, triggered manually or on PR
+  # ============================================================
+  test-e2e:
+    name: E2E Tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.event.inputs.run_e2e == 'true' || github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./apps/web
+        run: npm ci
+
+      - name: Install Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build frontend
+        working-directory: ./apps/web
+        run: npm run build
+
+      - name: Start backend
+        run: |
+          python -m apps.api.main &
+          sleep 5
+
+      - name: Run Playwright tests
+        working-directory: ./apps/web
+        run: npx playwright test --reporter=html
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7
+
+  # ============================================================
+  # Lint & Type Check (Fast, runs first)
+  # ============================================================
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -51,27 +214,109 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: '**/requirements.txt'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-asyncio pytest-cov pytest-mock
+          pip install ruff mypy pytest pytest-asyncio pytest-cov
+
+      - name: Run Ruff linting
+        run: ruff check .
+
+      - name: Run MyPy type checking
+        run: mypy packages --ignore-missing-imports
+
+      - name: Check formatting
+        run: ruff format --check .
+
+  # ============================================================
+  # Dependency Audit
+  # ============================================================
+  audit-deps:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pip-audit safety
+
+      - name: Run pip-audit
+        run: pip-audit -r requirements.txt --format=json --output=pip-audit.json || true
+
+      - name: Run Safety
+        run: safety check -r requirements.txt --json --output=safety.json || true
+
+      - name: Run npm audit
+        working-directory: ./apps/web
+        run: npm audit --json > npm-audit.json || true
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: |
+            pip-audit.json
+            safety.json
+            npm-audit.json
+          retention-days: 30
+
+  # ============================================================
+  # Backend Tests
+  # ============================================================
+  test-backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: '**/requirements.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov pytest-mock pytest-benchmark
 
       - name: Run backend tests
         run: |
-          python -m pytest tests/ -v --cov=packages --cov-report=xml --cov-report=term-missing
+          python -m pytest tests/ -v --cov=packages --cov-report=xml --cov-report=term-missing --cov-fail-under=80
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         with:
           files: ./coverage.xml
           flags: backend
+          fail_ci_if_error: true
 
-  # Frontend tests
+  # ============================================================
+  # Frontend Tests
+  # ============================================================
   test-frontend:
     name: Frontend Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint]
     steps:
       - uses: actions/checkout@v4
 
@@ -103,11 +348,62 @@ jobs:
         with:
           files: ./apps/web/coverage/lcov.info
           flags: frontend
+          fail_ci_if_error: true
 
-  # Build frontend
+  # ============================================================
+  # E2E Tests
+  # ============================================================
+  test-e2e:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [build-frontend]
+    if: github.event.inputs.run_e2e == 'true' || github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./apps/web
+        run: npm ci
+
+      - name: Install Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Build frontend
+        working-directory: ./apps/web
+        run: npm run build
+
+      - name: Start backend
+        run: |
+          python -m apps.api.main &
+          sleep 5
+
+      - name: Run Playwright tests
+        working-directory: ./apps/web
+        run: npx playwright test --reporter=html
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7
+
+  # ============================================================
+  # Build Frontend
+  # ============================================================
   build-frontend:
     name: Build Frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [lint, test-frontend]
     steps:
       - uses: actions/checkout@v4
@@ -134,10 +430,13 @@ jobs:
           path: apps/web/.next/
           retention-days: 7
 
-  # Build Docker images
+  # ============================================================
+  # Build Docker Images
+  # ============================================================
   build-docker:
     name: Build Docker Images
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [lint, test-backend, build-frontend]
     steps:
       - uses: actions/checkout@v4
@@ -168,7 +467,6 @@ jobs:
       - name: Test Docker images
         run: |
           docker run --rm vyom/backend:${{ github.sha }} python -c "import packages; print('Backend OK')"
-          # Frontend test would need a running instance
 
       - name: Push images on release
         if: github.event_name == 'release'
@@ -179,10 +477,14 @@ jobs:
           docker push vyom/frontend:${{ github.sha }}
           docker push vyom/frontend:latest
 
-  # Security scan
+  # ============================================================
+  # Security Scan
+  # ============================================================
   security:
     name: Security Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [lint]
     steps:
       - uses: actions/checkout@v4
 
@@ -193,6 +495,7 @@ jobs:
           scan-ref: '.'
           format: 'sarif'
           output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
 
       - name: Upload Trivy results
         uses: github/codeql-action/upload-sarif@v3
@@ -211,7 +514,146 @@ jobs:
           base: main
           head: HEAD
 
+      - name: Run npm audit
+        working-directory: ./apps/web
+        run: npm audit --audit-level=high --json > npm-audit.json || true
+
+      - name: Upload npm audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit
+          path: ./apps/web/npm-audit.json
+          retention-days: 7
+
+  # ============================================================
+  # Dependency Audit
+  # ============================================================
+  audit-deps:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pip-audit safety
+
+      - name: Run pip-audit
+        run: pip-audit -r requirements.txt --format=json --output=pip-audit.json || true
+
+      - name: Run Safety
+        run: safety check -r requirements.txt --json --output=safety.json || true
+
+      - name: Run npm audit
+        working-directory: ./apps/web
+        run: npm audit --json > npm-audit.json || true
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: |
+            pip-audit.json
+            safety.json
+            npm-audit.json
+          retention-days: 30
+
+  # ============================================================
+  # Build Docker Images
+  # ============================================================
+  build-docker:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint, test-backend, build-frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          dockerfile: Dockerfile
+          tags: vyom/backend:${{ github.sha }},vyom/backend:latest
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./apps/web
+          dockerfile: Dockerfile
+          tags: vyom/frontend:${{ github.sha }},vyom/frontend:latest
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Test Docker images
+        run: |
+          docker run --rm vyom/backend:${{ github.sha }} python -c "import packages; print('Backend OK')"
+
+      - name: Push images on release
+        if: github.event_name == 'release'
+        run: |
+          echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
+          docker push vyom/backend:${{ github.sha }}
+          docker push vyom/backend:latest
+          docker push vyom/frontend:${{ github.sha }}
+          docker push vyom/frontend:latest
+
+  # ============================================================
+  # Security Scan
+  # ============================================================
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Trivy results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+      - name: Run Bandit security linter
+        run: |
+          pip install bandit
+          bandit -r packages/ -f json -o bandit-results.json || true
+
+      - name: Check for secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: main
+          head: HEAD
+
+  # ============================================================
   # Documentation
+  # ============================================================
   docs:
     name: Build Documentation
     runs-on: ubuntu-latest
@@ -237,7 +679,9 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./site
 
+  # ============================================================
   # Release
+  # ============================================================
   release:
     name: Create Release
     runs-on: ubuntu-latest
@@ -248,7 +692,6 @@ jobs:
 
       - name: Generate changelog
         run: |
-          # Auto-generate changelog from commits
           echo "## Changes" > CHANGELOG.md
           git log --pretty=format:"- %s (%an)" $(git describe --tags --abbrev=0)..HEAD >> CHANGELOG.md
 
