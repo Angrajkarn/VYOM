@@ -5,7 +5,6 @@
   <img src="https://img.shields.io/badge/license-Apache%202.0-green.svg" alt="License"/>
   <img src="https://img.shields.io/badge/python-3.12+-blue.svg" alt="Python"/>
   <img src="https://img.shields.io/badge/node-22+-green.svg" alt="Node.js"/>
-  <img src="https://img.shields.io/badge/license-Apache%202.0-orange.svg" alt="License"/>
   <img src="https://img.shields.io/badge/tests-passing-brightgreen.svg" alt="Tests"/>
   <img src="https://img.shields.io/badge/coverage-80%25+-brightgreen.svg" alt="Coverage"/>
   <img src="https://img.shields.io/badge/docker-ready-blue.svg" alt="Docker"/>
@@ -506,7 +505,7 @@ Built with: **FastAPI**, **Next.js**, **Playwright**, **React Flow**, **xterm.js
 
 - **Issues**: [GitHub Issues](https://github.com/Angrajkarn/VYOM/issues)
 - **Discussions**: [GitHub Discussions](https://github.com/Angrajkarn/VYOM/discussions)
-- **Security**: security@vyom.dev (PGP key available)
+- **Security**: karndeo5522@gmail.com (PGP key available)
 - **Discord**: [VYOM Community](https://discord.gg/vyom)
 
 ---
