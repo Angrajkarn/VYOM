@@ -478,6 +478,61 @@ jobs:
           docker push vyom/frontend:latest
 
   # ============================================================
+  # Build Windows Executable (PyInstaller)
+  # ============================================================
+  build-exe:
+    name: Build Windows Executable
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: [lint, test-backend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: '**/requirements.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build Windows executable with PyInstaller
+        run: |
+          pyinstaller --onefile --windowed --name vyom \
+            --add-data "apps/web/out;apps/web/out" \
+            --add-data "packages;packages" \
+            --add-data "connectors;connectors" \
+            --hidden-import=fastapi --hidden-import=uvicorn \
+            --hidden-import=pydantic --hidden-import=sqlalchemy \
+            --hidden-import=playwright --hidden-import=playwright._impl \
+            --hidden-import=greenlet --hidden-import=pyee \
+            --hidden-import=typing_extensions --hidden-import=orjson \
+            --hidden-import=uvicorn.protocols --hidden-import=uvicorn.protocols.http \
+            --hidden-import=uvicorn.protocols.websockets --hidden-import=uvicorn.lifespan \
+            --hidden-import=sqlalchemy.dialects.sqlite --hidden-import=aiosqlite \
+            --collect-all=fastapi --collect-all=pydantic --collect-all=uvicorn \
+            --collect-all=playwright --collect-all=greenlet \
+            --noconfirm --clean \
+            apps/api/main.py
+
+      - name: Verify executable
+        run: |
+          ./dist/vyom.exe --help
+          echo "Executable size: $(ls -lh dist/vyom.exe | awk '{print $5}')"
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: vyom-windows-executable
+          path: dist/vyom.exe
+          retention-days: 30
+
+  # ============================================================
   # Security Scan
   # ============================================================
   security:
@@ -613,6 +668,61 @@ jobs:
           docker push vyom/backend:latest
           docker push vyom/frontend:${{ github.sha }}
           docker push vyom/frontend:latest
+
+  # ============================================================
+  # Build Windows Executable (PyInstaller)
+  # ============================================================
+  build-exe:
+    name: Build Windows Executable
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: [lint, test-backend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: '**/requirements.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build Windows executable with PyInstaller
+        run: |
+          pyinstaller --onefile --windowed --name vyom \
+            --add-data "apps/web/out;apps/web/out" \
+            --add-data "packages;packages" \
+            --add-data "connectors;connectors" \
+            --hidden-import=fastapi --hidden-import=uvicorn \
+            --hidden-import=pydantic --hidden-import=sqlalchemy \
+            --hidden-import=playwright --hidden-import=playwright._impl \
+            --hidden-import=greenlet --hidden-import=pyee \
+            --hidden-import=typing_extensions --hidden-import=orjson \
+            --hidden-import=uvicorn.protocols --hidden-import=uvicorn.protocols.http \
+            --hidden-import=uvicorn.protocols.websockets --hidden-import=uvicorn.lifespan \
+            --hidden-import=sqlalchemy.dialects.sqlite --hidden-import=aiosqlite \
+            --collect-all=fastapi --collect-all=pydantic --collect-all=uvicorn \
+            --collect-all=playwright --collect-all=greenlet \
+            --noconfirm --clean \
+            apps/api/main.py
+
+      - name: Verify executable
+        run: |
+          ./dist/vyom.exe --help
+          echo "Executable size: $(ls -lh dist/vyom.exe | awk '{print $5}')"
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: vyom-windows-executable
+          path: dist/vyom.exe
+          retention-days: 30
 
   # ============================================================
   # Security Scan

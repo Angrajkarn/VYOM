@@ -18,8 +18,8 @@ playwright==1.48.0
 pillow==10.4.0
 mss==9.0.1
 
-# Terminal
-xterm.js==5.3.0
+# Terminal (frontend dependency - not a Python package)
+# xterm.js is an npm package, installed via npm in apps/web
 
 # Async utilities
 asyncio-mqtt==0.16.1
