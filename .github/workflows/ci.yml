@@ -511,7 +511,7 @@ jobs:
             --hidden-import=pydantic --hidden-import=sqlalchemy \
             --hidden-import=playwright --hidden-import=playwright._impl \
             --hidden-import=greenlet --hidden-import=pyee \
-            --hidden-import=typing_extensions --hidden-import=orjson \
+            --hidden-import=typing_extensions \
             --hidden-import=uvicorn.protocols --hidden-import=uvicorn.protocols.http \
             --hidden-import=uvicorn.protocols.websockets --hidden-import=uvicorn.lifespan \
             --hidden-import=sqlalchemy.dialects.sqlite --hidden-import=aiosqlite \
@@ -703,7 +703,7 @@ jobs:
             --hidden-import=pydantic --hidden-import=sqlalchemy \
             --hidden-import=playwright --hidden-import=playwright._impl \
             --hidden-import=greenlet --hidden-import=pyee \
-            --hidden-import=typing_extensions --hidden-import=orjson \
+            --hidden-import=typing_extensions \
             --hidden-import=uvicorn.protocols --hidden-import=uvicorn.protocols.http \
             --hidden-import=uvicorn.protocols.websockets --hidden-import=uvicorn.lifespan \
             --hidden-import=sqlalchemy.dialects.sqlite --hidden-import=aiosqlite \

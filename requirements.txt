@@ -25,7 +25,6 @@ mss==9.0.1
 asyncio-mqtt==0.16.1
 
 # Serialization
-orjson==3.10.11
 pyyaml==6.0.1
 
 # Cryptography
